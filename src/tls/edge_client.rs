@@ -51,7 +51,7 @@ pub fn generate_local_tls_material(
     }
     let now = SystemTime::now();
     let not_before = now
-        .checked_sub(Duration::from_secs(60))
+        .checked_sub(Duration::from_mins(1))
         .unwrap_or(SystemTime::UNIX_EPOCH);
     let not_after = now + Duration::from_hours(24);
 

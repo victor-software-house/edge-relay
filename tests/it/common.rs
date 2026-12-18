@@ -12,9 +12,9 @@ use std::{fs, str};
 use edge_relay::oidc::OidcProvider;
 use edge_relay::x509::parse_leaf_metadata;
 use rcgen::{
-    BasicConstraints, CertificateParams, CertificateSigningRequestParams, CertifiedIssuer,
-    DistinguishedName, DnType, ExtendedKeyUsagePurpose, IsCa, KeyPair, KeyUsagePurpose,
-    PKCS_ECDSA_P256_SHA256, SanType, SerialNumber,
+    BasicConstraints, CertificateParams, CertifiedIssuer, DistinguishedName, DnType,
+    ExtendedKeyUsagePurpose, IsCa, KeyPair, KeyUsagePurpose, PKCS_ECDSA_P256_SHA256, SanType,
+    SerialNumber,
 };
 use rustls::crypto::aws_lc_rs;
 use rustls::pki_types::pem::PemObject as _;
@@ -164,8 +164,8 @@ pub fn make_server_pki(sans: &[&str]) -> (String, String, String) {
     let mut ca_params = CertificateParams::default();
     ca_params.is_ca = IsCa::Ca(BasicConstraints::Constrained(0));
     ca_params.key_usages = vec![KeyUsagePurpose::KeyCertSign];
-    ca_params.not_before = (now - Duration::from_secs(60)).into();
-    ca_params.not_after = (now + Duration::from_secs(3600)).into();
+    ca_params.not_before = (now - Duration::from_mins(1)).into();
+    ca_params.not_after = (now + Duration::from_hours(1)).into();
     let ca = CertifiedIssuer::self_signed(ca_params, ca_key).expect("self signed test ca");
 
     let leaf_key = KeyPair::generate_for(&PKCS_ECDSA_P256_SHA256).expect("leaf key");
@@ -176,8 +176,8 @@ pub fn make_server_pki(sans: &[&str]) -> (String, String, String) {
         .collect();
     leaf_params.key_usages = vec![KeyUsagePurpose::DigitalSignature];
     leaf_params.extended_key_usages = vec![ExtendedKeyUsagePurpose::ServerAuth];
-    leaf_params.not_before = (now - Duration::from_secs(60)).into();
-    leaf_params.not_after = (now + Duration::from_secs(3600)).into();
+    leaf_params.not_before = (now - Duration::from_mins(1)).into();
+    leaf_params.not_after = (now + Duration::from_hours(1)).into();
     let leaf = leaf_params.signed_by(&leaf_key, &ca).expect("sign leaf");
     (ca.pem(), leaf.pem(), leaf_key.serialize_pem())
 }
@@ -239,10 +239,13 @@ async fn spawn_edge_server(
     client_roots
         .add(ci_ca.der().clone())
         .expect("add ci ca root");
-    let verifier = WebPkiClientVerifier::builder(Arc::new(client_roots))
-        .allow_unauthenticated()
-        .build()
-        .expect("build client verifier");
+    let verifier = WebPkiClientVerifier::builder_with_provider(
+        Arc::new(client_roots),
+        Arc::new(aws_lc_rs::default_provider()),
+    )
+    .allow_unauthenticated()
+    .build()
+    .expect("build client verifier");
     let cfg = build_tls_server_config(cert_pem, key_pem, Some(verifier));
     let acceptor = TlsAcceptor::from(cfg);
     let listener = TcpListener::bind("127.0.0.1:0")
@@ -295,9 +298,8 @@ async fn handle_edge_request<S: AsyncWriteExt + Unpin>(
             write_http_resp(stream, 403, "text/plain", b"rejected").await;
             return;
         }
-        let csr_str = str::from_utf8(&req.body).expect("utf8 csr");
-        let csr = CertificateSigningRequestParams::from_pem(csr_str).expect("parse csr");
-        let (pem, serial) = sign_client_cert(csr, ci_ca, cert_lifetime);
+        let csr_pubkey = crate::csr::parse_csr_pubkey(&req.body);
+        let (pem, serial) = sign_client_cert(&csr_pubkey, ci_ca, cert_lifetime);
         {
             let mut guard = state.lock().expect("lock state");
             guard.issued_serials.push(serial);
@@ -352,7 +354,7 @@ async fn handle_edge_request<S: AsyncWriteExt + Unpin>(
 }
 
 fn sign_client_cert(
-    csr: CertificateSigningRequestParams,
+    pubkey: &crate::csr::CsrPublicKey,
     ci_ca: &CertifiedIssuer<'static, KeyPair>,
     lifetime: Duration,
 ) -> (String, String) {
@@ -378,15 +380,13 @@ fn sign_client_cert(
     params.serial_number = Some(SerialNumber::from_slice(&rng_bytes));
     params.key_usages = vec![KeyUsagePurpose::DigitalSignature];
     params.extended_key_usages = vec![ExtendedKeyUsagePurpose::ClientAuth];
-    params.not_before = (now - Duration::from_secs(60)).into();
+    params.not_before = (now - Duration::from_mins(1)).into();
     params.not_after = (now + lifetime).into();
     let mut dn = DistinguishedName::new();
     dn.push(DnType::CommonName, "100/200/1");
     dn.push(DnType::OrganizationName, "victor-software-house/test");
     params.distinguished_name = dn;
-    let cert = params
-        .signed_by(&csr.public_key, ci_ca)
-        .expect("sign client cert");
+    let cert = params.signed_by(pubkey, ci_ca).expect("sign client cert");
     (cert.pem(), serial_hex)
 }
 

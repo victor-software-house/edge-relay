@@ -50,7 +50,7 @@ async fn send_through_relay(
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn end_to_end_tls_relay_forwards_mtls_and_revokes_on_stop() {
-    let cluster = MockCluster::start(Duration::from_secs(900)).await;
+    let cluster = MockCluster::start(Duration::from_mins(15)).await;
     let ws = TestWorkspace::new();
     let hosts_path = ws.write_file("etc-hosts", "127.0.0.1 localhost\n");
     let state_dir = ws.root.join("state");
@@ -108,7 +108,10 @@ async fn end_to_end_tls_relay_forwards_mtls_and_revokes_on_stop() {
     )
     .await;
     let expected = format!("ok path=/nix-cache-info serial={}", state.client_serial);
-    assert!(resp.ends_with(&expected));
+    assert!(
+        resp.ends_with(&expected),
+        "unexpected relay response {resp:?}, expected suffix {expected:?}"
+    );
 
     let _ = tx.send(true);
     let _ = handle.await.expect("foreground task");
@@ -121,11 +124,17 @@ async fn end_to_end_tls_relay_forwards_mtls_and_revokes_on_stop() {
     .await
     .expect("stop relay");
 
-    assert!(!file_exists(&state_dir));
+    assert!(
+        !file_exists(&state_dir),
+        "state directory should be removed"
+    );
     assert_eq!(ws.read_file("etc-hosts"), "127.0.0.1 localhost\n");
 
     let recorded = cluster.state.lock().expect("lock recorded").clone();
-    assert!(recorded.revoked_serials.contains(&state.client_serial));
+    assert!(
+        recorded.revoked_serials.contains(&state.client_serial),
+        "client serial should be revoked on stop"
+    );
     assert_eq!(
         recorded.job_session_headers,
         vec![Some("session-e2e".to_owned())]
@@ -204,7 +213,10 @@ async fn background_renewal_sends_replace_serial_and_rotates_live_client_cert() 
         &local_tls.ca_cert_pem,
     )
     .await;
-    assert!(first_resp.ends_with(&format!("serial={first_serial}")));
+    assert!(
+        first_resp.ends_with(&format!("serial={first_serial}")),
+        "unexpected pre-rotation response {first_resp:?}"
+    );
 
     timeout(Duration::from_secs(5), async {
         loop {
@@ -227,10 +239,16 @@ async fn background_renewal_sends_replace_serial_and_rotates_live_client_cert() 
         &local_tls.ca_cert_pem,
     )
     .await;
-    assert!(second_resp.ends_with(&format!("serial={second_serial}")));
+    assert!(
+        second_resp.ends_with(&format!("serial={second_serial}")),
+        "unexpected post-rotation response {second_resp:?}"
+    );
 
     let recorded = cluster.state.lock().expect("lock recorded").clone();
-    assert!(recorded.issued_serials.len() >= 2);
+    assert!(
+        recorded.issued_serials.len() >= 2,
+        "expected at least 2 issued certificates"
+    );
     assert_eq!(recorded.replace_serial_headers[0], None);
     assert_eq!(
         recorded.replace_serial_headers[1].as_deref(),

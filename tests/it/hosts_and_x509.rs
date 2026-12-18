@@ -72,7 +72,10 @@ fn hosts_roundtrip_handles_edge_formatting(#[case] initial: &str, #[case] expect
     let modified = ws.read_file("hosts");
     assert_ne!(modified, initial);
     if initial.contains("\r\n") {
-        assert!(modified.contains("\r\n127.0.0.1 releases.vsh.dev # edge-relay\r\n"));
+        assert!(
+            modified.contains("\r\n127.0.0.1 releases.vsh.dev # edge-relay\r\n"),
+            "expected CRLF entries in modified hosts: {modified:?}"
+        );
     }
     restore_hosts_file(&path).expect("restore hosts");
     assert_eq!(ws.read_file("hosts"), expected);
@@ -81,7 +84,10 @@ fn hosts_roundtrip_handles_edge_formatting(#[case] initial: &str, #[case] expect
 #[test]
 fn default_hosts_path_is_platform_appropriate() {
     let path = default_hosts_path();
-    assert!(!path.as_os_str().is_empty());
+    assert!(
+        !path.as_os_str().is_empty(),
+        "default hosts path must not be empty"
+    );
 }
 
 #[rstest]
@@ -92,11 +98,11 @@ fn x509_leaf_parser_extracts_serial_and_expiry(
     #[case] expected_hex: &str,
 ) {
     let now = SystemTime::now();
-    let target_expiry = now + Duration::from_secs(900);
+    let target_expiry = now + Duration::from_mins(15);
     let key = KeyPair::generate_for(&PKCS_ECDSA_P256_SHA256).expect("keypair");
     let mut params = CertificateParams::default();
     params.serial_number = Some(SerialNumber::from_slice(raw_serial));
-    params.not_before = (now - Duration::from_secs(60)).into();
+    params.not_before = (now - Duration::from_mins(1)).into();
     params.not_after = target_expiry.into();
     let cert = params.self_signed(&key).expect("self signed cert");
 
@@ -108,7 +114,10 @@ fn x509_leaf_parser_extracts_serial_and_expiry(
         .not_after_time()
         .duration_since(target_expiry)
         .unwrap_or_else(|err| err.duration());
-    assert!(delta <= Duration::from_secs(2));
+    assert!(
+        delta <= Duration::from_secs(2),
+        "parsed notAfter delta exceeded 2s: {delta:?}"
+    );
 }
 
 #[test]

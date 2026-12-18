@@ -39,7 +39,7 @@ fn cli_parses_start_flags_and_repeated_hosts() {
             assert_eq!(args.listen_port, 8443);
             assert_eq!(args.pid_file, Some(PathBuf::from("/tmp/relay.pid")));
             assert_eq!(args.job_session.as_deref(), Some("run-42"));
-            assert!(args.foreground);
+            assert!(args.foreground, "expected foreground flag");
         }
         other => panic!("unexpected command variant: {other:?}"),
     }
@@ -61,7 +61,10 @@ fn cli_parses_stop_flags() {
 #[case::missing_host(&["edge-relay", "start", "--issuer", "https://releases.vsh.dev"])]
 #[case::missing_issuer(&["edge-relay", "start", "--host", "releases.vsh.dev"])]
 fn cli_rejects_missing_required_args(#[case] argv: &[&str]) {
-    assert!(Cli::try_parse_from(argv).is_err());
+    assert!(
+        Cli::try_parse_from(argv).is_err(),
+        "expected missing required argument error"
+    );
 }
 
 #[test]
