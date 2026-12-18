@@ -53,7 +53,7 @@ pub fn generate_local_tls_material(
     let not_before = now
         .checked_sub(Duration::from_secs(60))
         .unwrap_or(SystemTime::UNIX_EPOCH);
-    let not_after = now + Duration::from_secs(24 * 3600);
+    let not_after = now + Duration::from_hours(24);
 
     let ca_key = KeyPair::generate_for(&PKCS_ECDSA_P256_SHA256).map_err(RelayError::Keygen)?;
     let mut ca_params = CertificateParams::default();

@@ -85,10 +85,9 @@ pub fn parse_https_url(url: &str) -> Result<ParsedUrl, HttpClientError> {
             reason: "scheme must be https://",
         });
     };
-    let (authority, path_and_query) = match rest.find('/') {
-        Some(idx) => (&rest[..idx], &rest[idx..]),
-        None => (rest, "/"),
-    };
+    let (authority, path_and_query) = rest
+        .find('/')
+        .map_or((rest, "/"), |idx| (&rest[..idx], &rest[idx..]));
     if authority.is_empty() {
         return Err(HttpClientError::InvalidUrl {
             url: url.to_owned(),

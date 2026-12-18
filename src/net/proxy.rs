@@ -191,7 +191,7 @@ impl BoundRelay {
             let store = self.identity_store.clone();
             let state_dir = self.state_dir.clone();
             let persisted = self.persisted_state.clone();
-            let roots = renewal.oidc.roots.clone();
+            let roots = Arc::clone(&renewal.oidc.roots);
             let renewal_shutdown = shutdown.clone();
             tasks.spawn(async move {
                 run_renewal_loop(

@@ -310,8 +310,8 @@ async fn install_system_side_effects(
 
 fn generate_control_token() -> Result<String, RelayError> {
     let mut bytes = [0u8; 32];
-    rand::fill(&mut bytes).map_err(|_| RelayError::Config {
-        reason: "failed to generate random control token".to_owned(),
+    rand::fill(&mut bytes).map_err(|err| RelayError::Config {
+        reason: format!("failed to generate random control token: {err}"),
     })?;
     let mut out = String::with_capacity(bytes.len() * 2);
     for byte in bytes {

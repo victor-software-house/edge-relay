@@ -87,8 +87,5 @@ pub async fn stop(options: StopOptions) -> Result<(), RelayError> {
         });
     }
 
-    match first_error {
-        Some(err) => Err(err),
-        None => Ok(()),
-    }
+    first_error.map_or(Ok(()), Err)
 }

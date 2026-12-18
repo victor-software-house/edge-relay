@@ -247,7 +247,7 @@ fn spawn_signal_watcher(shutdown: watch::Sender<bool>) {
             let mut sigterm = unix_signal(SignalKind::terminate()).ok();
             tokio::select! {
                 _ = signal::ctrl_c() => {}
-                _ = async {
+                () = async {
                     if let Some(sig) = sigterm.as_mut() {
                         let _ = sig.recv().await;
                     } else {
