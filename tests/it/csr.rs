@@ -1,6 +1,6 @@
 //! Mock test helper that reads a signing request key.
 
-use rcgen::{PKCS_ECDSA_P256_SHA256, PublicKeyAlgorithm, PublicKeyData};
+use rcgen::{PKCS_ECDSA_P256_SHA256, PublicKeyData, SignatureAlgorithm};
 use rustls_pki_types::CertificateSigningRequestDer;
 use rustls_pki_types::pem::PemObject as _;
 
@@ -12,8 +12,8 @@ impl PublicKeyData for CsrPublicKey {
         &self.0
     }
 
-    fn key_algorithm(&self) -> &'static PublicKeyAlgorithm {
-        PKCS_ECDSA_P256_SHA256.key_algorithm()
+    fn algorithm(&self) -> &'static SignatureAlgorithm {
+        &PKCS_ECDSA_P256_SHA256
     }
 }
 
