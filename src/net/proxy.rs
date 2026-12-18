@@ -5,7 +5,7 @@ use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
-use std::{future, io};
+use std::{fmt, future, io};
 
 use rustls::client::ResolvesClientCert;
 use rustls::crypto::aws_lc_rs;
@@ -72,7 +72,6 @@ pub struct RenewalSettings {
 }
 
 /// Bound local relay sockets ready to accept TLS 1.3 connections.
-#[derive(Debug)]
 pub struct BoundRelay {
     ipv4_listener: TcpListener,
     ipv6_listener: Option<TcpListener>,
@@ -86,6 +85,17 @@ pub struct BoundRelay {
     state_dir: Option<PathBuf>,
     persisted_state: Option<RelayState>,
     renewal: Option<RenewalSettings>,
+}
+
+impl fmt::Debug for BoundRelay {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("BoundRelay")
+            .field("ipv4_addr", &self.ipv4_addr)
+            .field("ipv6_addr", &self.ipv6_addr)
+            .field("max_connections", &self.max_connections)
+            .field("state_dir", &self.state_dir)
+            .finish_non_exhaustive()
+    }
 }
 
 impl BoundRelay {

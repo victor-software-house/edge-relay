@@ -154,12 +154,13 @@ impl ClientIdentity {
         })?;
         let signing_key = any_supported_type(&key_der).map_err(RelayError::Tls)?;
         let certified_key = Arc::new(CertifiedKey::new(certs, signing_key));
+        let not_after = leaf.not_after_time();
         Ok(Self {
             certified_key,
             cert_pem,
             key_pem,
             serial_hex: leaf.serial_hex,
-            not_after: leaf.not_after_time(),
+            not_after,
         })
     }
 }
