@@ -9,6 +9,7 @@ use edge_relay::daemon::{StartOptions, StopOptions, start_foreground, stop};
 use edge_relay::edge_client::{
     CertificateExchange, generate_local_tls_material, request_client_certificate,
 };
+use edge_relay::error::RelayError;
 use edge_relay::http_client::{HttpRequest, send_request};
 use edge_relay::proxy::{BoundRelay, RelayServerConfig, RenewalSettings};
 use edge_relay::state::{ClientIdentity, ClientIdentityStore, RelayState};
@@ -18,7 +19,7 @@ use rustls::crypto::aws_lc_rs;
 use rustls::pki_types::ServerName;
 use rustls::version::TLS13;
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
-use tokio::net::TcpStream;
+use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::watch;
 use tokio::time::{sleep, timeout};
 use tokio_rustls::TlsConnector;
@@ -279,4 +280,98 @@ fn assert_rotated_response(second_resp: &str, first_serial: &str, recorded: &Rec
         recorded.job_session_headers[1].as_deref(),
         Some("session-rotate")
     );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn bound_relay_rejects_port_conflict_bad_tls_and_serves_ipv6() {
+    let cluster = MockCluster::start(Duration::from_mins(15)).await;
+    let oidc = cluster.oidc_provider();
+    let jwt = oidc.fetch_jwt().await.expect("jwt");
+    let identity = request_client_certificate(CertificateExchange {
+        issuer: &cluster.edge_url,
+        issuer_addrs: &[cluster.edge_addr],
+        oidc_jwt: &jwt,
+        job_session: None,
+        replace_serial: None,
+        roots: Arc::clone(&cluster.server_roots),
+    })
+    .await
+    .expect("client cert");
+    let serial = identity.serial_hex.clone();
+    let store = ClientIdentityStore::new(identity);
+    let local_tls =
+        generate_local_tls_material(&["releases.vsh.dev".to_owned()], "v6").expect("local tls");
+
+    let occupied = TcpListener::bind("127.0.0.1:0").await.expect("bind");
+    let busy_port = occupied.local_addr().expect("addr").port();
+    let bind_err = BoundRelay::bind(
+        RelayServerConfig {
+            listen_port: busy_port,
+            local_server_cert_pem: local_tls.server_cert_pem.clone(),
+            local_server_key_pem: local_tls.server_key_pem.clone(),
+            upstreams: cluster.upstreams(&["releases.vsh.dev"]),
+            upstream_roots: Arc::clone(&cluster.server_roots),
+            max_connections: 1,
+            state_dir: None,
+            persisted_state: None,
+            renewal: None,
+        },
+        store.clone(),
+    )
+    .await
+    .expect_err("busy port must fail");
+    assert!(matches!(
+        bind_err,
+        RelayError::StateIo {
+            action: _,
+            path: _,
+            source: _,
+        }
+    ));
+    drop(occupied);
+
+    let bound = BoundRelay::bind(
+        RelayServerConfig {
+            listen_port: 0,
+            local_server_cert_pem: local_tls.server_cert_pem,
+            local_server_key_pem: local_tls.server_key_pem,
+            upstreams: cluster.upstreams(&["releases.vsh.dev"]),
+            upstream_roots: Arc::clone(&cluster.server_roots),
+            max_connections: 1,
+            state_dir: None,
+            persisted_state: None,
+            renewal: None,
+        },
+        store,
+    )
+    .await
+    .expect("bind relay");
+    let v4_addr = bound.ipv4_addr();
+    let v6_addr = bound.ipv6_addr();
+    let (tx, rx) = watch::channel(false);
+    let task = tokio::spawn(bound.serve(rx));
+
+    let mut plain = TcpStream::connect(v4_addr).await.expect("plain tcp");
+    let _ = plain.write_all(b"not-tls\r\n").await;
+    drop(plain);
+
+    let hold = TcpStream::connect(v4_addr).await.expect("hold slot");
+    sleep(Duration::from_millis(50)).await;
+    let mut rejected = TcpStream::connect(v4_addr).await.expect("over limit");
+    let mut empty = Vec::new();
+    let _ = timeout(Duration::from_millis(300), rejected.read_to_end(&mut empty)).await;
+    drop(hold);
+    drop(rejected);
+
+    if let Some(addr6) = v6_addr {
+        let resp =
+            send_through_relay(addr6, "releases.vsh.dev", "/v6", &local_tls.ca_cert_pem).await;
+        assert!(
+            resp.ends_with(&format!("serial={serial}")),
+            "unexpected ipv6 response: {resp:?}"
+        );
+    }
+
+    let _ = tx.send(true);
+    task.await.expect("join relay");
 }

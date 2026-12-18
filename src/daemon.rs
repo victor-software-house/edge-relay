@@ -10,7 +10,7 @@ mod start;
 pub mod state;
 mod stop;
 
-pub use process::run_daemon;
+pub use process::{run_daemon, run_daemon_with};
 pub use start::{StartOptions, start_daemonized, start_foreground};
 pub use stop::{StopOptions, stop};
 

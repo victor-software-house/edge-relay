@@ -196,11 +196,12 @@ pub async fn start_foreground(
         &state.local_ca_thumbprint_sha1,
     )
     .await;
-    state.pid = None;
-    let _ = state.write_atomic(&options.state_dir);
+    let mut final_state = RelayState::read_from(&options.state_dir).unwrap_or(state);
+    final_state.pid = None;
+    let _ = final_state.write_atomic(&options.state_dir);
     let _ = DropGuard::dismiss(hosts_guard);
     let _ = DropGuard::dismiss(trust_guard);
-    Ok(state)
+    Ok(final_state)
 }
 
 fn spawn_daemon_child(state_dir: &Path) -> Result<process::Child, RelayError> {

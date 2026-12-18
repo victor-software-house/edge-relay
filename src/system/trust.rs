@@ -80,6 +80,15 @@ async fn install_system_ca(
     _ca_cert_path: &Path,
     ca_pem: &str,
 ) -> Result<(), SystemSetupError> {
+    install_linux_ca_with(linux_ca_path, ca_pem, &["update-ca-certificates"]).await
+}
+
+#[cfg(target_os = "linux")]
+async fn install_linux_ca_with(
+    linux_ca_path: &Path,
+    ca_pem: &str,
+    command: &[&str],
+) -> Result<(), SystemSetupError> {
     use std::fs;
     use std::io::Error as IoError;
 
@@ -99,7 +108,7 @@ async fn install_system_ca(
             source: IoError::other(err.to_string()),
         }
     })?;
-    run_checked_command(&["update-ca-certificates"]).await
+    run_checked_command(command).await
 }
 
 #[cfg(target_os = "linux")]
@@ -107,6 +116,14 @@ async fn remove_system_ca(
     linux_ca_path: &Path,
     _ca_cert_path: &Path,
     _ca_thumbprint_sha1: &str,
+) -> Result<(), SystemSetupError> {
+    remove_linux_ca_with(linux_ca_path, &["update-ca-certificates", "--fresh"]).await
+}
+
+#[cfg(target_os = "linux")]
+async fn remove_linux_ca_with(
+    linux_ca_path: &Path,
+    command: &[&str],
 ) -> Result<(), SystemSetupError> {
     use std::fs;
 
@@ -117,7 +134,7 @@ async fn remove_system_ca(
             source,
         })?;
     }
-    run_checked_command(&["update-ca-certificates", "--fresh"]).await
+    run_checked_command(command).await
 }
 
 #[cfg(target_os = "macos")]
@@ -223,3 +240,6 @@ async fn run_checked_command(command: &[&str]) -> Result<(), SystemSetupError> {
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod tests;

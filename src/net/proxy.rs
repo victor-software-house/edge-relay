@@ -7,7 +7,7 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use std::{fmt, future, io};
 
-use rustls::client::ResolvesClientCert;
+use rustls::client::{ResolvesClientCert, Resumption};
 use rustls::crypto::aws_lc_rs;
 use rustls::pki_types::pem::PemObject as _;
 use rustls::pki_types::{CertificateDer, PrivateKeyDer, ServerName};
@@ -372,11 +372,12 @@ fn build_upstream_client_config(
     roots: Arc<RootCertStore>,
     resolver: Arc<dyn ResolvesClientCert>,
 ) -> Result<Arc<ClientConfig>, RelayError> {
-    let config = ClientConfig::builder_with_provider(Arc::new(aws_lc_rs::default_provider()))
+    let mut config = ClientConfig::builder_with_provider(Arc::new(aws_lc_rs::default_provider()))
         .with_safe_default_protocol_versions()
         .map_err(RelayError::Tls)?
         .with_root_certificates(roots)
         .with_client_cert_resolver(resolver);
+    config.resumption = Resumption::disabled();
     Ok(Arc::new(config))
 }
 

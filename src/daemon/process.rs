@@ -12,6 +12,7 @@ use std::time::{Duration, Instant};
 use aws_lc_rs::constant_time;
 #[cfg(unix)]
 use rustix::process::{Pid, Signal, kill_process};
+use rustls::RootCertStore;
 use tokio::io::{AsyncBufReadExt as _, AsyncReadExt as _, AsyncWriteExt as _, BufReader};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::signal;
@@ -41,15 +42,29 @@ const MAX_CONTROL_LINE_BYTES: u64 = 256;
 ///
 /// # Errors
 ///
+/// Returns an error if OIDC env variables are missing, the instance lock is
+/// held, state is unreadable, or binding fails.
+pub async fn run_daemon(state_dir: &Path) -> Result<(), RelayError> {
+    let roots = default_root_store();
+    let oidc = OidcProvider::from_env(Arc::clone(&roots))?;
+    run_daemon_with(state_dir, roots, oidc).await
+}
+
+/// Runs the daemon loop using explicit TLS roots and OIDC provider.
+///
+/// # Errors
+///
 /// Returns an error if the instance lock is held, state is unreadable, or
 /// binding fails.
-pub async fn run_daemon(state_dir: &Path) -> Result<(), RelayError> {
+pub async fn run_daemon_with(
+    state_dir: &Path,
+    roots: Arc<RootCertStore>,
+    oidc: OidcProvider,
+) -> Result<(), RelayError> {
     let lock_file = acquire_instance_lock(state_dir)?;
     let mut state = RelayState::read_from(state_dir)?;
     state.pid = Some(process::id());
     state.write_atomic(state_dir)?;
-    let roots = default_root_store();
-    let oidc = OidcProvider::from_env(Arc::clone(&roots))?;
     let identity =
         ClientIdentity::from_pem(state.client_cert_pem.clone(), state.client_key_pem.clone())?;
     let store = ClientIdentityStore::new(identity);
@@ -209,7 +224,6 @@ pub(crate) fn terminate_fallback(pid: Option<u32>) {
 }
 
 #[cfg(windows)]
-#[cfg(unix)]
 pub(crate) fn terminate_fallback(pid: Option<u32>) {
     use std::process::{Command, Stdio};
 
