@@ -489,6 +489,7 @@ async fn write_http_resp<W: AsyncWriteExt + Unpin>(
     let _ = writer.write_all(head.as_bytes()).await;
     let _ = writer.write_all(body).await;
     let _ = writer.flush().await;
+    let _ = writer.shutdown().await;
 }
 
 /// Checks whether `path` is writable and exists, returning its content.

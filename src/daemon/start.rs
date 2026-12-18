@@ -5,7 +5,7 @@ use std::env;
 use std::fmt::Write as _;
 use std::fs::{self, OpenOptions};
 use std::mem::DropGuard;
-use std::net::SocketAddr;
+use std::net::{IpAddr, Ipv6Addr, SocketAddr};
 #[cfg(unix)]
 use std::os::unix::process::CommandExt as _;
 #[cfg(windows)]
@@ -17,6 +17,7 @@ use std::time::UNIX_EPOCH;
 
 use aws_lc_rs::rand;
 use rustls::RootCertStore;
+use tokio::net::TcpListener;
 use tokio::runtime::Builder;
 use tokio::sync::watch;
 
@@ -29,7 +30,7 @@ use crate::error::RelayError;
 use crate::net::http_client::{default_root_store, parse_https_url, resolve_host_addrs};
 use crate::net::oidc::OidcProvider;
 use crate::net::proxy::{BoundRelay, RelayServerConfig, RenewalSettings};
-use crate::system::hosts::{install_hosts_file, restore_hosts_file};
+use crate::system::hosts::{LoopbackFamily, install_hosts_file_for, restore_hosts_file};
 use crate::system::trust::{TrustMode, install_ca, remove_ca};
 use crate::tls::edge_client::{
     CertificateExchange, generate_local_tls_material, request_client_certificate,
@@ -89,7 +90,8 @@ pub async fn start_daemonized(options: StartOptions) -> Result<RelayState, Relay
         },
     );
 
-    install_system_side_effects(&options, &ca_path, &prepared.local_ca_cert_pem).await?;
+    let family = probe_loopback_family(options.listen_port).await;
+    install_system_side_effects(&options, &ca_path, &prepared.local_ca_cert_pem, family).await?;
 
     let mut state = prepared;
     let ready_path = options.state_dir.join(READY_FILE_NAME);
@@ -118,9 +120,6 @@ pub async fn start_foreground(
     shutdown: watch::Receiver<bool>,
 ) -> Result<RelayState, RelayError> {
     let mut state = prepare_state(&options).await?;
-    let ca_path = options.state_dir.join(CA_CERT_FILE_NAME);
-    install_system_side_effects(&options, &ca_path, &state.local_ca_cert_pem).await?;
-
     state.pid = Some(process::id());
     state.write_atomic(&options.state_dir)?;
     write_pid_file(
@@ -129,8 +128,11 @@ pub async fn start_foreground(
         process::id(),
     )?;
 
-    let roots = options.roots_override.unwrap_or_else(default_root_store);
-    let oidc = match options.oidc_override {
+    let roots = options
+        .roots_override
+        .clone()
+        .unwrap_or_else(default_root_store);
+    let oidc = match options.oidc_override.clone() {
         Some(provider) => provider,
         None => OidcProvider::from_env(Arc::clone(&roots))?,
     };
@@ -159,11 +161,31 @@ pub async fn start_foreground(
     )
     .await?;
 
-    let mut final_state = state;
-    final_state.listen_port = bound.ipv4_addr().port();
-    final_state.write_atomic(&options.state_dir)?;
+    let ca_path = options.state_dir.join(CA_CERT_FILE_NAME);
+    let _hosts_guard = DropGuard::new(options.hosts_path.clone(), |path| {
+        let _ = restore_hosts_file(&path);
+    });
+    let _trust_guard = DropGuard::new(
+        (
+            options.trust_mode.clone(),
+            ca_path.clone(),
+            state.local_ca_thumbprint_sha1.clone(),
+        ),
+        |(mode, cert_path, thumbprint)| {
+            rollback_trust_sync(&mode, &cert_path, &thumbprint);
+        },
+    );
+    let family = if bound.ipv6_addr().is_some() {
+        LoopbackFamily::DualStack
+    } else {
+        LoopbackFamily::Ipv4Only
+    };
+    install_system_side_effects(&options, &ca_path, &state.local_ca_cert_pem, family).await?;
+
+    state.listen_port = bound.ipv4_addr().port();
+    state.write_atomic(&options.state_dir)?;
     bound.serve(shutdown).await;
-    Ok(final_state)
+    Ok(state)
 }
 
 fn spawn_daemon_child(state_dir: &Path) -> Result<process::Child, RelayError> {
@@ -302,10 +324,22 @@ async fn install_system_side_effects(
     options: &StartOptions,
     ca_path: &Path,
     ca_pem: &str,
+    family: LoopbackFamily,
 ) -> Result<(), RelayError> {
     install_ca(&options.trust_mode, ca_path, ca_pem).await?;
-    install_hosts_file(&options.hosts_path, &options.hosts)?;
+    install_hosts_file_for(&options.hosts_path, &options.hosts, family)?;
     Ok(())
+}
+
+async fn probe_loopback_family(port: u16) -> LoopbackFamily {
+    let addr = SocketAddr::new(IpAddr::V6(Ipv6Addr::LOCALHOST), port);
+    match TcpListener::bind(addr).await {
+        Ok(listener) => {
+            drop(listener);
+            LoopbackFamily::DualStack
+        }
+        Err(_) => LoopbackFamily::Ipv4Only,
+    }
 }
 
 fn generate_control_token() -> Result<String, RelayError> {

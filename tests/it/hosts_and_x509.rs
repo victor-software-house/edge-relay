@@ -5,8 +5,8 @@ use std::time::{Duration, SystemTime};
 
 use edge_relay::edge_client::{generate_local_tls_material, join_issuer_path, sha1_hex};
 use edge_relay::hosts::{
-    apply_hosts_entries, default_hosts_path, install_hosts_file, remove_hosts_entries,
-    restore_hosts_file,
+    LoopbackFamily, apply_hosts_entries, apply_hosts_entries_for, default_hosts_path,
+    install_hosts_file, remove_hosts_entries, restore_hosts_file,
 };
 use edge_relay::http_client::parse_https_url;
 use edge_relay::oidc::append_audience;
@@ -59,13 +59,10 @@ fn hosts_roundtrip_preserves_existing_lines_and_comments() {
 }
 
 #[rstest]
-#[case::without_trailing_newline("127.0.0.1 localhost", "127.0.0.1 localhost")]
-#[case::empty_file("", "")]
-#[case::crlf_windows_file(
-    "127.0.0.1 localhost\r\n::1 localhost\r\n",
-    "127.0.0.1 localhost\r\n::1 localhost\r\n"
-)]
-fn hosts_roundtrip_handles_edge_formatting(#[case] initial: &str, #[case] expected: &str) {
+#[case::without_trailing_newline("127.0.0.1 localhost")]
+#[case::empty_file("")]
+#[case::crlf_windows_file("127.0.0.1 localhost\r\n::1 localhost\r\n")]
+fn hosts_roundtrip_handles_edge_formatting(#[case] initial: &str) {
     let ws = TestWorkspace::new();
     let path = ws.write_file("hosts", initial);
     install_hosts_file(&path, &["releases.vsh.dev".to_owned()]).expect("install hosts");
@@ -78,7 +75,35 @@ fn hosts_roundtrip_handles_edge_formatting(#[case] initial: &str, #[case] expect
         );
     }
     restore_hosts_file(&path).expect("restore hosts");
-    assert_eq!(ws.read_file("hosts"), expected);
+    let expected = if initial.is_empty() {
+        ""
+    } else if initial.contains("\r\n") || (cfg!(windows) && !initial.contains('\n')) {
+        "127.0.0.1 localhost\r\n"
+    } else {
+        "127.0.0.1 localhost\n"
+    };
+    let restored = ws.read_file("hosts");
+    if initial.contains("::1") {
+        assert_eq!(restored, initial);
+    } else {
+        assert_eq!(restored, expected);
+    }
+}
+
+#[test]
+fn hosts_ipv4_only_omits_ipv6_loopback_entries() {
+    let updated = apply_hosts_entries_for(
+        "127.0.0.1 localhost\n",
+        &["releases.vsh.dev".to_owned()],
+        LoopbackFamily::Ipv4Only,
+    );
+    assert_eq!(
+        updated,
+        indoc! {"
+            127.0.0.1 localhost
+            127.0.0.1 releases.vsh.dev # edge-relay
+        "}
+    );
 }
 
 #[test]

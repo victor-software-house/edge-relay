@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
 import { appendFileSync, chmodSync, mkdirSync, writeFileSync } from "node:fs";
 import { arch, platform, tmpdir } from "node:os";
 import { join } from "node:path";
@@ -32,7 +32,7 @@ function targetSpec() {
   throw new Error(`Unsupported platform ${os}/${cpu} for edge-relay`);
 }
 
-async function resolveAssetUrl(version, suffix) {
+async function resolveAsset(version, suffix) {
   const headers = {
     Accept: "application/vnd.github+json",
     "User-Agent": "victor-software-house-edge-relay-action",
@@ -51,7 +51,24 @@ async function resolveAssetUrl(version, suffix) {
   if (!asset) {
     throw new Error(`No release asset ending with ${suffix} in ${release.tag_name ?? version}`);
   }
-  return asset.browser_download_url;
+  return { url: asset.browser_download_url, digest: asset.digest, name: asset.name };
+}
+
+function verifySha256(bytes, digest, assetName) {
+  if (typeof digest !== "string" || !digest.startsWith("sha256:")) {
+    throw new Error(`Release asset ${assetName} is missing a sha256 digest`);
+  }
+  const expectedHex = digest.slice("sha256:".length);
+  if (!/^[0-9a-f]{64}$/i.test(expectedHex)) {
+    throw new Error(`Release asset ${assetName} has invalid sha256 digest: ${digest}`);
+  }
+  const expected = Buffer.from(expectedHex, "hex");
+  const actual = createHash("sha256").update(bytes).digest();
+  if (expected.length !== actual.length || !timingSafeEqual(expected, actual)) {
+    throw new Error(
+      `SHA-256 mismatch for ${assetName}: expected ${expectedHex}, got ${actual.toString("hex")}`,
+    );
+  }
 }
 
 async function ensureBinary(runnerTemp) {
@@ -61,15 +78,16 @@ async function ensureBinary(runnerTemp) {
   }
   const spec = targetSpec();
   const version = (process.env.INPUT_VERSION ?? "latest").trim() || "latest";
-  const url = await resolveAssetUrl(version, spec.suffix);
+  const asset = await resolveAsset(version, spec.suffix);
   const binDir = join(runnerTemp, "edge-relay-bin");
   mkdirSync(binDir, { recursive: true });
   const archivePath = join(binDir, `edge-relay.${spec.archiveExt}`);
-  const download = await fetch(url);
+  const download = await fetch(asset.url);
   if (!download.ok) {
-    throw new Error(`Failed to download ${url}: ${download.status}`);
+    throw new Error(`Failed to download ${asset.url}: ${download.status}`);
   }
   const bytes = Buffer.from(await download.arrayBuffer());
+  verifySha256(bytes, asset.digest, asset.name);
   writeFileSync(archivePath, bytes);
   if (spec.archiveExt === "zip") {
     execFileSync("tar", ["-xf", archivePath, "-C", binDir, spec.binName], { stdio: "inherit" });

@@ -14,6 +14,17 @@ pub const HOSTS_MARKER: &str = "# edge-relay";
 /// Default Unix hosts file path.
 pub const UNIX_HOSTS_PATH: &str = "/etc/hosts";
 
+/// Loopback IP families written into the hosts file for each intercepted host.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum LoopbackFamily {
+    /// Write only `127.0.0.1 <host>` entries (used when `[::1]` is
+    /// unavailable).
+    Ipv4Only,
+    /// Write both `127.0.0.1 <host>` and `::1 <host>` entries.
+    #[default]
+    DualStack,
+}
+
 /// Returns the default hosts file path for this OS.
 #[must_use]
 pub fn default_hosts_path() -> PathBuf {
@@ -34,12 +45,22 @@ pub fn default_hosts_path() -> PathBuf {
 }
 
 /// Returns updated hosts file text with `# edge-relay` entries for `hosts`
-/// appended.
+/// appended for both `127.0.0.1` and `::1`.
 ///
 /// Preserves existing Windows or Unix line endings and strips old
 /// `# edge-relay` lines first.
 #[must_use]
 pub fn apply_hosts_entries(existing: &str, hosts: &[String]) -> String {
+    apply_hosts_entries_for(existing, hosts, LoopbackFamily::DualStack)
+}
+
+/// Returns updated hosts file text with `# edge-relay` entries for `hosts`
+/// appended according to `family`.
+///
+/// Preserves existing Windows or Unix line endings and strips old
+/// `# edge-relay` lines first.
+#[must_use]
+pub fn apply_hosts_entries_for(existing: &str, hosts: &[String], family: LoopbackFamily) -> String {
     let eol = detect_eol(existing);
     let mut cleaned = remove_hosts_entries(existing);
     let unique: BTreeSet<&str> = hosts
@@ -59,11 +80,13 @@ pub fn apply_hosts_entries(existing: &str, hosts: &[String]) -> String {
         cleaned.push(' ');
         cleaned.push_str(HOSTS_MARKER);
         cleaned.push_str(eol);
-        cleaned.push_str("::1 ");
-        cleaned.push_str(host);
-        cleaned.push(' ');
-        cleaned.push_str(HOSTS_MARKER);
-        cleaned.push_str(eol);
+        if family == LoopbackFamily::DualStack {
+            cleaned.push_str("::1 ");
+            cleaned.push_str(host);
+            cleaned.push(' ');
+            cleaned.push_str(HOSTS_MARKER);
+            cleaned.push_str(eol);
+        }
     }
     cleaned
 }
@@ -101,20 +124,35 @@ fn is_relay_line(line: &str) -> bool {
     trimmed == HOSTS_MARKER || trimmed.ends_with(HOSTS_MARKER)
 }
 
-/// Reads `path`, adds `# edge-relay` mappings for `hosts`, and writes the
-/// result back.
+/// Reads `path`, adds `# edge-relay` dual-stack mappings for `hosts`, and
+/// writes the result back.
 ///
 /// # Errors
 ///
 /// Returns an error if reading, writing, or flushing the Windows DNS cache
 /// fails.
 pub fn install_hosts_file(path: &Path, hosts: &[String]) -> Result<(), SystemSetupError> {
+    install_hosts_file_for(path, hosts, LoopbackFamily::DualStack)
+}
+
+/// Reads `path`, adds `# edge-relay` mappings for `hosts` using `family`, and
+/// writes the result back.
+///
+/// # Errors
+///
+/// Returns an error if reading, writing, or flushing the Windows DNS cache
+/// fails.
+pub fn install_hosts_file_for(
+    path: &Path,
+    hosts: &[String],
+    family: LoopbackFamily,
+) -> Result<(), SystemSetupError> {
     let current = fs::read_to_string(path).map_err(|source| SystemSetupError::Io {
         action: "read hosts file",
         path: path.to_path_buf(),
         source,
     })?;
-    let updated = apply_hosts_entries(&current, hosts);
+    let updated = apply_hosts_entries_for(&current, hosts, family);
     write_hosts_file(path, &updated)?;
     #[cfg(target_os = "windows")]
     flush_dns_cache()?;

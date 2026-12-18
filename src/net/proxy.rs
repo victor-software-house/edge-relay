@@ -12,7 +12,7 @@ use rustls::crypto::aws_lc_rs;
 use rustls::pki_types::pem::PemObject as _;
 use rustls::pki_types::{CertificateDer, PrivateKeyDer, ServerName};
 use rustls::{ClientConfig, RootCertStore, ServerConfig, version};
-use tokio::io::copy_bidirectional;
+use tokio::io::{AsyncWriteExt as _, copy_bidirectional};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::{Semaphore, watch};
 use tokio::task::JoinSet;
@@ -324,8 +324,13 @@ async fn handle_connection(client_tcp: TcpStream, shared: ProxyShared) -> io::Re
         ));
     };
     let mut upstream_tls = upstream_handshake?;
-    let _ = copy_bidirectional(&mut client_tls, &mut upstream_tls).await?;
-    Ok(())
+    let relay_result = copy_bidirectional(&mut client_tls, &mut upstream_tls).await;
+    let _ = client_tls.shutdown().await;
+    match relay_result {
+        Ok(_) => Ok(()),
+        Err(err) if err.kind() == io::ErrorKind::UnexpectedEof => Ok(()),
+        Err(err) => Err(err),
+    }
 }
 
 async fn connect_upstream_tcp(addrs: &[SocketAddr]) -> io::Result<TcpStream> {
@@ -419,11 +424,16 @@ async fn run_renewal_loop(
                     .not_after
                     .duration_since(UNIX_EPOCH)
                     .map_or(0, |dur| dur.as_secs());
-                if let (Some(dir), Some(state)) = (state_dir.as_ref(), persisted_state.as_mut()) {
+                if let Some(dir) = state_dir.as_ref()
+                    && let Some(mut state) = RelayState::read_from(dir)
+                        .ok()
+                        .or_else(|| persisted_state.clone())
+                {
                     state.client_cert_pem.clone_from(&next.cert_pem);
                     state.client_key_pem.clone_from(&next.key_pem);
                     state.client_serial.clone_from(&next.serial_hex);
                     state.client_not_after_unix = not_after_unix;
+                    persisted_state = Some(state.clone());
                     if let Err(err) = state.write_atomic(dir) {
                         warn!("failed to persist rotated certificate state: {err}");
                     }

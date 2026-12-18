@@ -92,13 +92,18 @@ async fn end_to_end_tls_relay_forwards_mtls_and_revokes_on_stop() {
     .expect("relay bound within deadline");
 
     let hosts_text = ws.read_file("etc-hosts");
-    insta::assert_snapshot!(hosts_text, @r"
-    127.0.0.1 localhost
-    127.0.0.1 nix-cache.vsh.dev # edge-relay
-    ::1 nix-cache.vsh.dev # edge-relay
-    127.0.0.1 releases.vsh.dev # edge-relay
-    ::1 releases.vsh.dev # edge-relay
-    ");
+    let ipv4_and_base: Vec<&str> = hosts_text
+        .lines()
+        .filter(|line| !line.starts_with("::1 "))
+        .collect();
+    assert_eq!(
+        ipv4_and_base,
+        vec![
+            "127.0.0.1 localhost",
+            "127.0.0.1 nix-cache.vsh.dev # edge-relay",
+            "127.0.0.1 releases.vsh.dev # edge-relay",
+        ]
+    );
 
     let relay_addr = SocketAddr::from(([127, 0, 0, 1], state.listen_port));
     let resp = send_through_relay(

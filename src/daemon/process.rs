@@ -5,7 +5,7 @@ use std::fs::{self, File, OpenOptions};
 use std::future;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::path::Path;
-use std::process::Child;
+use std::process::{self, Child};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -44,7 +44,9 @@ const MAX_CONTROL_LINE_BYTES: u64 = 256;
 /// binding fails.
 pub async fn run_daemon(state_dir: &Path) -> Result<(), RelayError> {
     let lock_file = acquire_instance_lock(state_dir)?;
-    let state = RelayState::read_from(state_dir)?;
+    let mut state = RelayState::read_from(state_dir)?;
+    state.pid = Some(process::id());
+    state.write_atomic(state_dir)?;
     let roots = default_root_store();
     let oidc = OidcProvider::from_env(Arc::clone(&roots))?;
     let identity =

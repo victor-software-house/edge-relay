@@ -446,14 +446,20 @@ fn decode_chunked(raw: &[u8], host: &str) -> Result<Vec<u8>, HttpClientError> {
         if chunk_len == 0 {
             break;
         }
-        if cursor.len() < chunk_len + 2 {
+        let Some(needed) = chunk_len.checked_add(2) else {
+            return Err(HttpClientError::MalformedResponse {
+                host: host.to_owned(),
+                reason: "chunk size overflow",
+            });
+        };
+        if cursor.len() < needed {
             return Err(HttpClientError::MalformedResponse {
                 host: host.to_owned(),
                 reason: "truncated chunk body",
             });
         }
         out.extend_from_slice(&cursor[..chunk_len]);
-        cursor = &cursor[chunk_len + 2..];
+        cursor = &cursor[needed..];
     }
     Ok(out)
 }
