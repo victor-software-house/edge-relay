@@ -5,8 +5,73 @@ edition = "2024"
 rust-version = "1.100.0"
 license = "MIT"
 repository = "https://github.com/victor-software-house/edge-relay"
-description = "Transparent local mTLS relay for GitHub Actions jobs talking to edge"
+description = "Local mTLS proxy for CI jobs that talk to edge"
+keywords = ["mtls", "proxy", "tls", "github-actions", "oidc"]
+categories = ["command-line-utilities", "network-programming"]
 publish = false
+autotests = false
+
+[[test]]
+name = "it"
+path = "tests/it/main.rs"
+
+[dependencies]
+anyhow = { version = "1.0.105", default-features = false, features = ["std"] }
+aws-lc-rs = { version = "1.19.0", default-features = false, features = ["aws-lc-sys"] }
+clap = { version = "4.6.10", default-features = false, features = [
+  "std",
+  "derive",
+  "env",
+  "error-context",
+  "suggestions",
+] }
+rcgen = { version = "0.14.12", default-features = false, features = ["aws_lc_rs", "pem"] }
+rustls = { version = "0.23.48", default-features = false, features = [
+  "aws_lc_rs",
+  "std",
+  "tls12",
+] }
+rustls-pki-types = { version = "1.16.0", default-features = false, features = ["std"] }
+serde = { version = "1.0.229", default-features = false, features = ["std", "derive"] }
+serde_json = { version = "1.0.157", default-features = false, features = [
+  "std",
+] }
+thiserror = { version = "2.0.21", default-features = false, features = ["std"] }
+tokio = { version = "1.54.1", default-features = false, features = [
+  "rt",
+  "rt-multi-thread",
+  "net",
+  "time",
+  "io-util",
+  "signal",
+  "process",
+  "fs",
+  "macros",
+  "sync",
+] }
+tokio-rustls = { version = "0.26.6", default-features = false, features = [
+  "aws_lc_rs",
+  "tls12",
+] }
+tracing = { version = "0.1.45", default-features = false, features = ["std"] }
+tracing-subscriber = { version = "0.3.24", default-features = false, features = [
+  "std",
+  "fmt",
+  "env-filter",
+] }
+webpki-roots = { version = "1.0.12", default-features = false }
+
+[target."cfg(unix)".dependencies]
+rustix = { version = "1.1.6", default-features = false, features = ["process"] }
+
+[target.'cfg(target_env = "musl")'.dependencies]
+mimalloc = { version = "0.1.52", default-features = false }
+
+[dev-dependencies]
+indoc = { version = "2.0.8", default-features = false }
+insta = { version = "=1.49.0", default-features = false }
+rstest = { version = "0.29.1", default-features = false }
+tempfile = { version = "3.27.0", default-features = false }
 
 [lints.rust]
 # deny instead of forbid, because forbid refuses the item-level

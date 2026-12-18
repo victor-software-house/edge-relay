@@ -1,0 +1,45 @@
+name: edge-relay
+description: >-
+  Start the local mTLS relay for edge hosts with a GitHub OIDC client
+  certificate and revoke it on post
+author: victor-software-house
+
+inputs:
+  issuer:
+    description: Base URL of the edge issuer (for example https://releases.vsh.dev)
+    required: true
+  hosts:
+    description: Hostnames intercepted and routed through edge-relay
+    required: true
+  version:
+    description: Release version tag to download when binary-path is unset
+    required: false
+    default: latest
+  binary-path:
+    description: Optional path to a preinstalled edge-relay executable
+    required: false
+    default: ""
+  state-dir:
+    description: Optional state directory for ephemeral keys and metadata
+    required: false
+    default: ""
+  listen-port:
+    description: Local TLS listen port
+    required: false
+    default: "443"
+  job-session:
+    description: Optional X-Job-Session identifier sent to /ci/certificate
+    required: false
+    default: ""
+
+outputs:
+  ca-cert:
+    description: Path to the ephemeral local CA certificate
+  state-dir:
+    description: Path to the edge-relay state directory
+
+runs:
+  using: node24
+  main: action/main.mjs
+  post: action/post.mjs
+  post-if: always()
