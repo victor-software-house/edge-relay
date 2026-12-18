@@ -23,7 +23,9 @@ use tokio::sync::watch;
 use tokio::time::{sleep, timeout};
 use tokio_rustls::TlsConnector;
 
-use crate::common::{MockCluster, TestWorkspace, file_exists, root_store_from_pem};
+use crate::common::{
+    MockCluster, RecordedEdgeState, TestWorkspace, file_exists, root_store_from_pem,
+};
 
 async fn send_through_relay(
     relay_addr: SocketAddr,
@@ -242,6 +244,14 @@ async fn background_renewal_sends_replace_serial_and_rotates_live_client_cert() 
         &local_tls.ca_cert_pem,
     )
     .await;
+    let recorded = cluster.state.lock().expect("lock recorded").clone();
+    assert_rotated_response(&second_resp, &first_serial, &recorded);
+
+    let _ = tx.send(true);
+    let _ = server_task.await;
+}
+
+fn assert_rotated_response(second_resp: &str, first_serial: &str, recorded: &RecordedEdgeState) {
     let body = second_resp
         .split_once("\r\n\r\n")
         .map_or("", |(_, body_part)| body_part);
@@ -249,8 +259,6 @@ async fn background_renewal_sends_replace_serial_and_rotates_live_client_cert() 
         .strip_prefix("ok path=/after-rotate serial=")
         .expect("rotated response serial prefix");
     assert_ne!(after_serial, first_serial);
-
-    let recorded = cluster.state.lock().expect("lock recorded").clone();
     assert!(
         recorded.issued_serials.len() >= 2,
         "expected at least 2 issued certificates"
@@ -265,13 +273,10 @@ async fn background_renewal_sends_replace_serial_and_rotates_live_client_cert() 
     assert_eq!(recorded.replace_serial_headers[0], None);
     assert_eq!(
         recorded.replace_serial_headers[1].as_deref(),
-        Some(first_serial.as_str())
+        Some(first_serial)
     );
     assert_eq!(
         recorded.job_session_headers[1].as_deref(),
         Some("session-rotate")
     );
-
-    let _ = tx.send(true);
-    let _ = server_task.await;
 }

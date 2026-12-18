@@ -170,12 +170,14 @@ pub(crate) async fn stop_daemon_process(
     }
 
     let lock_path = state_dir.join(LOCK_FILE_NAME);
-    if lock_path.exists() && wait_for_lock_release(&lock_path, STOP_WAIT_TIMEOUT).await {
+    if !lock_path.exists() || wait_for_lock_release(&lock_path, STOP_WAIT_TIMEOUT).await {
         return Ok(());
     }
 
-    terminate_fallback(pid);
-    let _ = wait_for_lock_release(&lock_path, Duration::from_secs(3)).await;
+    if pid != Some(process::id()) {
+        terminate_fallback(pid);
+        let _ = wait_for_lock_release(&lock_path, Duration::from_secs(3)).await;
+    }
     Ok(())
 }
 
@@ -196,6 +198,7 @@ async fn send_control_stop(addr: SocketAddr, control_token: &str) -> bool {
     true
 }
 
+#[cfg(unix)]
 pub(crate) fn terminate_fallback(pid: Option<u32>) {
     if let Some(raw_pid) = pid
         && let Ok(signed) = i32::try_from(raw_pid)
@@ -206,6 +209,7 @@ pub(crate) fn terminate_fallback(pid: Option<u32>) {
 }
 
 #[cfg(windows)]
+#[cfg(unix)]
 pub(crate) fn terminate_fallback(pid: Option<u32>) {
     use std::process::{Command, Stdio};
 

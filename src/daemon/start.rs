@@ -73,7 +73,7 @@ pub struct StartOptions {
 /// Returns an error if token exchange, lookup, trust setup, hosts update, or
 /// daemon start fails. Partial edits roll back on error.
 pub async fn start_daemonized(options: StartOptions) -> Result<RelayState, RelayError> {
-    let mut state = prepare_state(&options).await?;
+    let state = prepare_state(&options).await?;
     let ca_path = options.state_dir.join(CA_CERT_FILE_NAME);
     let trust_guard = DropGuard::new(
         (
@@ -95,8 +95,6 @@ pub async fn start_daemonized(options: StartOptions) -> Result<RelayState, Relay
     let child_guard = DropGuard::new(child_pid, |pid| {
         terminate_fallback(Some(pid));
     });
-    state.pid = Some(child_pid);
-    state.write_atomic(&options.state_dir)?;
     write_pid_file(&options.state_dir, options.pid_file.as_deref(), child_pid)?;
 
     let family = wait_for_daemon_ready(&mut child, &ready_path, &options.state_dir).await?;
@@ -105,7 +103,8 @@ pub async fn start_daemonized(options: StartOptions) -> Result<RelayState, Relay
     });
     install_hosts_file_for(&options.hosts_path, &options.hosts, family)?;
 
-    let final_state = RelayState::read_from(&options.state_dir).unwrap_or(state);
+    let mut final_state = RelayState::read_from(&options.state_dir).unwrap_or(state);
+    final_state.pid = final_state.pid.or(Some(child_pid));
     let _ = DropGuard::dismiss(hosts_guard);
     let _ = DropGuard::dismiss(child_guard);
     let _ = DropGuard::dismiss(trust_guard);
@@ -197,6 +196,8 @@ pub async fn start_foreground(
         &state.local_ca_thumbprint_sha1,
     )
     .await;
+    state.pid = None;
+    let _ = state.write_atomic(&options.state_dir);
     let _ = DropGuard::dismiss(hosts_guard);
     let _ = DropGuard::dismiss(trust_guard);
     Ok(state)
