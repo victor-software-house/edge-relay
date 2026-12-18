@@ -1,0 +1,61 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/ast-grep/ast-grep/main/schemas/rust_rule.json
+id: serde-buffered-input
+language: rust
+severity: error
+message: Deserialize type uses serde buffering (untagged, enum tag, or flatten)
+note: >-
+  serde reads untagged, internally/adjacently tagged enums, and flattened
+  fields through its private Content buffer, which loses numeric precision,
+  misplaces errors, and defeats deny_unknown_fields. Use an externally tagged
+  enum or a nested struct instead.
+ignores:
+  - "tests/fixtures/**"
+  - "crates/*/tests/fixtures/**"
+utils:
+  attr-stop:
+    not:
+      any:
+        - kind: attribute_item
+        - kind: line_comment
+        - kind: block_comment
+rule:
+  all:
+    - follows:
+        pattern: $DERIVE_ATTR
+        kind: attribute_item
+        regex: '^#\[derive\([^]]*\bDeserialize\b[^]]*\)\]$'
+        stopBy:
+          matches: attr-stop
+    - any:
+        - all:
+            - kind: enum_item
+            - any:
+                - follows:
+                    pattern: $SERDE_ATTR
+                    kind: attribute_item
+                    regex: '^#\[serde\([^]]*\b(?:untagged|tag\s*=)[^]]*\)\]$'
+                    stopBy:
+                      matches: attr-stop
+                - has:
+                    field: body
+                    has:
+                      pattern: $SERDE_ATTR
+                      kind: attribute_item
+                      regex: '^#\[serde\([^]]*\b(?:untagged|flatten)\b[^]]*\)\]$'
+                      stopBy: end
+        - all:
+            - kind: struct_item
+            - has:
+                field: body
+                has:
+                  pattern: $SERDE_ATTR
+                  kind: attribute_item
+                  regex: '^#\[serde\([^]]*\bflatten\b[^]]*\)\]$'
+                  stopBy: end
+labels:
+  SERDE_ATTR:
+    style: primary
+    message: this serde attribute forces buffering through Content
+  DERIVE_ATTR:
+    style: secondary
+    message: Deserialize is derived here

@@ -1,0 +1,50 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/ast-grep/ast-grep/main/schemas/rust_rule.json
+id: match-arm-if-else
+language: rust
+severity: error
+message: Flatten braced if/else inside an unguarded match arm into a match guard
+note: >-
+  Write `Pat if cond => a, Pat => b` instead of `Pat => { if cond { a } else { b } }`,
+  or drop the outer block so `rustfmt` formats short expression ternaries onto one
+  line. Guarded match arms lower to identical MIR and LLVM IR with flatter control
+  flow.
+ignores:
+  - "tests/fixtures/**"
+  - "crates/*/tests/fixtures/**"
+rule:
+  all:
+    - kind: match_arm
+    - has:
+        field: pattern
+        kind: match_pattern
+        not:
+          any:
+            - has:
+                field: condition
+                regex: '.+'
+            - has:
+                kind: or_pattern
+                stopBy: end
+    - has:
+        field: value
+        kind: block
+        pattern: '{ if $C { $A } else { $B } }'
+        all:
+          - not:
+              has:
+                kind: let_condition
+                stopBy: end
+          - not:
+              has:
+                kind: attribute_item
+                stopBy: end
+          - has:
+              kind: if_expression
+              stopBy: end
+              has:
+                field: alternative
+                kind: else_clause
+                not:
+                  has:
+                    kind: if_expression
+                    stopBy: neighbor

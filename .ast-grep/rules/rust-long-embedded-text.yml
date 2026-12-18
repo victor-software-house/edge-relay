@@ -1,0 +1,33 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/ast-grep/ast-grep/main/schemas/rust_rule.json
+id: long-embedded-text
+language: rust
+severity: error
+message: Embedded string literal exceeds 20 lines
+note: >-
+  Move embedded scripts, templates, and documents into files under src/assets/
+  included from an asset module, or into fixture files under tests/fixtures/.
+ignores:
+  - "tests/fixtures/**"
+  - "crates/*/tests/fixtures/**"
+rule:
+  all:
+    - any:
+        - kind: raw_string_literal
+        - kind: string_literal
+    - not:
+        all:
+          - follows:
+              regex: '^@$'
+              stopBy: neighbor
+          - inside:
+              kind: macro_invocation
+              stopBy: end
+              has:
+                field: macro
+                regex: 'assert_.*snapshot$'
+    - any:
+        - regex: '(?s)^r#*"\r?\n(?:[^\n]*\n){21,}'
+        - all:
+            - not:
+                regex: '^r#*"\r?\n'
+            - regex: '(?s)(?:[^\n]*\n){20,}[^\n"]'

@@ -1,0 +1,23 @@
+# Prose style, checked by `mise run lint:prose`.
+# The rules come from the ProseStyle package, which hakkiri downloads on its
+# first run and checks against the hash below. Every alert level is shown,
+# and an alert at fail_level or above fails the check.
+level: suggestion
+fail_level: suggestion
+# The pre-push hook passes every pushed file, and a file no glob selects is
+# not prose, so it draws no warning.
+on_unmatched: ignore
+packages:
+  - url: https://github.com/victor-software-house/prose-style/releases/download/v0.0.24/ProseStyle.zip
+    sha256: 851718a08ab89df7b887e1e443861f4207d37b878b0f64933012f4d591ff4e5e
+files:
+  # Copier writes this file; nobody edits it by hand.
+  .copier-answers.yml: {styles: []}
+  # A tool writes target/**; nobody edits it by hand.
+  "target/**": {styles: []}
+  # A tool writes CHANGELOG.md; nobody edits it by hand.
+  "CHANGELOG.md": {styles: []}
+  # Test fixtures live under tests/fixtures/**; skip prose lint.
+  "tests/fixtures/**": {styles: []}
+  # Test fixtures live under crates/*/tests/fixtures/**; skip prose lint.
+  "crates/*/tests/fixtures/**": {styles: []}

@@ -1,0 +1,110 @@
+# Changes here will be overwritten by Copier; edit with `copier update --data`.
+_commit: v0.0.239
+_src_path: https://github.com/victor-software-house/templates.git
+build_os: linux
+cargo_min_publish_age: 3 days
+cargo_trusted_owners:
+- any-victor
+ci_runner: github-hosted
+clippy_disallowed_methods: []
+clippy_disallowed_types: []
+crate_name: edge-relay
+default_branch: main
+deny_bans: []
+deny_ignore: []
+deny_licenses: []
+description: Transparent local mTLS relay for GitHub Actions jobs talking to edge
+feature_sets: []
+generated_paths: []
+github_owner: victor-software-house
+layer: whole
+layout: crate
+library: false
+linux_image: ubuntu-26.04
+max_width: 100
+merge_queue: true
+merge_queue_cancel_lower: true
+mise_experimental: false
+nightly_fmt: true
+pieces:
+- hooks
+- lint_markdown
+- lint_toml
+- lint_typos
+- lint_shell
+- lint_prose
+- openspec
+- ci
+- drift_check
+- rust_tasks
+- rustfmt
+- clippy
+- cargo_lints
+- deny
+pieces_extra:
+- lint_workflows
+- machete
+- doc_tests
+- rustdoc
+platforms:
+- linux-x64
+- linux-arm64
+- macos-arm64
+project: rust-crate
+prose_fail_level: suggestion
+published: false
+repository_id: 1502334797
+repository_visibility: public
+rust_asset_modules:
+- '**/src/assets.rs'
+rust_cargo_comment_max_block: 10
+rust_cargo_comment_max_percent: 50
+rust_cargo_comment_warn_block: 6
+rust_cargo_comment_warn_percent: 40
+rust_coverage: true
+rust_coverage_min_diff: 85
+rust_coverage_min_lines: 80
+rust_coverage_min_regions: 75
+rust_declarative_tests: true
+rust_embedded_text_max_lines: 20
+rust_fixture_globs:
+- tests/fixtures/**
+- crates/*/tests/fixtures/**
+rust_fixture_support_globs:
+- '**/test_support/**'
+- '**/*-test-support/**'
+- '**/tests/it/common.rs'
+- '**/tests/it/common/**'
+- '**/fixture.rs'
+- '**/ctl-fixture/**'
+rust_inline_snapshot_max_lines: 10
+rust_inline_test_max_lines: 40
+rust_insta: true
+rust_nightly: nightly-2026-11-18
+rust_no_escaped_quote: true
+rust_perf: false
+rust_placeholder_name_allow: []
+rust_placeholder_names: true
+rust_single_integration_binary: true
+rust_structure_max_dir_files: 12
+rust_structure_max_lines: 800
+rust_structure_test_max_lines: 800
+rust_structure_test_warn_lines: 500
+rust_structure_warn_dir_files: 8
+rust_structure_warn_lines: 500
+rust_version: 1.100.0
+test_profiles: []
+tokio: true
+verify_tasks: []
+verify_timeout: 8
+workflow_policy:
+- drafts
+- concurrency
+- labels
+- permissions
+- pins
+- mise_env
+- scripts
+- macos_signing
+- mise_pins
+workflow_policy_namespaces: []

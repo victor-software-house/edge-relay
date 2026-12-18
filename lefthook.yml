@@ -1,0 +1,117 @@
+# Hooks call mise tasks, so a hook runs the same command as CI. mise.dev.toml
+# installs the hooks through its postinstall hook. CI never loads that file,
+# so no runner has them and no hook needs a CI skip.
+#
+# Every command runs with MISE_ENV=dev,checks,hooks, from the hookenv anchor on the
+# first command, except lockfile below. MISE_ENV replaces the .miserc.toml
+# default. The value therefore lists dev again.
+# A mise.hooks.toml, where a repository has one, disables auto deps
+# providers inside hooks.
+pre-commit:
+  commands:
+    format:
+      # *.rs matches every depth; **/*.rs misses files at the root.
+      glob: "*.rs"
+      env: &hookenv { MISE_ENV: "dev,checks,hooks" }
+      run: mise run format
+    staged-secrets:
+      env: *hookenv
+      run: mise run hooks:secrets:staged
+
+commit-msg:
+  commands:
+    committed:
+      env: *hookenv
+      run: mise run commit-msg {1}
+
+# Hooks are the cheap local tier: no build, test, typecheck or type-aware
+# lint. The pull request's CI is the gate and runs all of them.
+pre-push:
+  parallel: true
+  # Each file check runs a check:repo task on the files the push changes.
+  # Those are lefthook's {push_files}, the files between HEAD and @{push}, as
+  # they are in the working tree.
+  # A command's glob narrows them, and a command whose glob matches no pushed
+  # file is skipped.
+  #
+  # lefthook's default glob matcher reads * across directories.
+  # So *.toml matches at every depth, and openspec/** needs openspec/* beside
+  # it for the files at its top.
+  #
+  # The head.sh script below fails the push when the checkout is not the pushed
+  # commit. The files on disk are then the files the push sends.
+  commands:
+    markdown:
+      glob: "*.{md,markdown,mkd,mkdn,mdown,mdwn,mdx,qmd,rmd}"
+      env: *hookenv
+      run: mise run lint:md {push_files}
+    toml:
+      glob: "*.toml"
+      env: *hookenv
+      # Quoted: ":::" contains ": ", which YAML reads as a mapping.
+      run: "mise run lint:toml {push_files} ::: format:toml {push_files}"
+    # typos and hakkiri pick their own files from the push: .typos.toml and the
+    # ProseStyle settings choose, code comments included.
+    typos:
+      env: *hookenv
+      run: mise run lint:typos {push_files}
+    # lint:shell and format:shell pick the shell scripts from the push, by name
+    # or shebang.
+    shell:
+      env: *hookenv
+      # Quoted: ":::" contains ": ", which YAML reads as a mapping.
+      run: "mise run lint:shell {push_files} ::: format:shell {push_files}"
+    prose:
+      env: *hookenv
+      run: mise run lint:prose {push_files}
+    specs:
+      glob: ["openspec/*", "openspec/**/*"]
+      env: *hookenv
+      # Quoted: ":::" contains ": ", which YAML reads as a mapping.
+      run: "mise run specs ::: specs:budget"
+    workflows:
+      glob: [".github/*", ".github/**/*"]
+      env: *hookenv
+      run: "mise run lint:workflows ::: lint:workflow-policy"
+    mise-layout:
+      glob:
+        - "mise.toml"
+        - "mise.*.toml"
+        - ".config/mise/conf.d/*.toml"
+        - ".mise/conf.d/*.toml"
+        - "mise/conf.d/*.toml"
+        - "mise-tasks/*"
+        - "mise-tasks/**/*"
+      env: *hookenv
+      run: mise run lint:mise-layout
+    deny:
+      glob: ["Cargo.toml", "*/Cargo.toml", "Cargo.lock", "*/Cargo.lock", "deny.toml"]
+      env: *hookenv
+      run: mise run deny
+    deps:
+      glob: ["*.rs", "Cargo.toml", "*/Cargo.toml"]
+      env: *hookenv
+      run: mise run deps
+  # The checks that read git's pre-push lines run from one script,
+  # .lefthook/pre-push/refs.sh. Each check then covers every pushed ref,
+  # including refs other than HEAD.
+  #
+  # lefthook 2.2.2 shares one stdin reader between parallel use_stdin jobs.
+  # Two such jobs would race for the lines, so refs.sh reads them once and
+  # runs each check on them in turn:
+  # - lockfile.sh fails when a mise lockfile stops matching its config
+  #   (mise-tasks/hooks/lockfile.sh).
+  #   The task checks the lock of each committed mise.<profile>.toml in turn,
+  #   except that of the hooks profile, in a worktree of each pushed commit.
+  #   LOCK_MISE_ENV sets the profiles mise runs that task in.
+  # - commits.sh lints each pushed commit the remote does not have yet.
+  #   It scans those commits for credentials, instead of the whole history
+  #   (mise-tasks/hooks/pushed.sh).
+  # - head.sh fails a push that sends new commits other than HEAD.
+  #   It also fails a push whose tracked files differ from HEAD on disk, where
+  #   the file checks above read them (mise-tasks/hooks/head.sh).
+  scripts:
+    refs.sh:
+      runner: sh
+      env: { MISE_ENV: "dev,checks,hooks", LOCK_MISE_ENV: "dev,checks" }
+      use_stdin: true

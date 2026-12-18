@@ -1,0 +1,47 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/ast-grep/ast-grep/main/schemas/rust_rule.json
+id: include-parent-path
+language: rust
+severity: error
+message: Include path climbs with .., uses backslashes, is absolute, or uses CARGO_MANIFEST_DIR
+note: >-
+  Keep embedded production files under src/assets/ with a relative string
+  literal (or compile-time typed assets such as bakelit::bake!), and load test
+  fixtures from tests/fixtures/ via ctl-fixture (fixtures! / fixture!) or
+  rstest #[files(...)]. Only OUT_DIR codegen and ReadmeDoctests README.md may
+  use concat!(env!(...), ...).
+ignores:
+  - "tests/fixtures/**"
+  - "crates/*/tests/fixtures/**"
+rule:
+  all:
+    - kind: macro_invocation
+    - has:
+        field: macro
+        regex: '^(?:(?:core|std)::)?include(?:_str|_bytes)?$'
+    - not:
+        any:
+          - all:
+              - has:
+                  kind: token_tree
+                  regex: '^\(\s*"[^"\\]*"\s*,?\s*\)$'
+              - not:
+                  has:
+                    kind: token_tree
+                    regex: '^\(\s*"(?:/|[A-Za-z]:|(?:[^"]*/)?\.\.(?:/|"))'
+          - all:
+              - has:
+                  kind: token_tree
+                  regex: |
+                    (?xs)^\(\s*(?:(?:core|std)::)?concat!\s*\(\s*
+                    (?:(?:core|std)::)?env!\s*\(\s*"OUT_DIR"\s*\)
+                    (?:\s*,\s*"[^"\\]*")+\s*,?\s*\)\s*,?\s*\)$
+              - not:
+                  has:
+                    kind: token_tree
+                    regex: '(?s)(?:^|/|"\s*,\s*")\.(?:"\s*,\s*")?\.(?:/|"|$)'
+          - has:
+              kind: token_tree
+              regex: |
+                (?xs)^\(\s*(?:(?:core|std)::)?concat!\s*\(\s*
+                (?:(?:core|std)::)?env!\s*\(\s*"CARGO_MANIFEST_DIR"\s*\)\s*,\s*
+                "/README\.md"\s*,?\s*\)\s*,?\s*\)$

@@ -1,0 +1,23 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/ast-grep/ast-grep/main/schemas/rust_rule.json
+id: no-tuple-clone-fanout
+language: rust
+severity: error
+message: Tuple fans out three or more identical .clone() copies of one value
+note: >-
+  Run sequential blocking calls inside one closure, pass a shared reference or
+  helper closure, or clone once where ownership actually transfers instead of
+  binding (u1, u2, u3, ...) = (x.clone(), x.clone(), x.clone(), ...).
+ignores:
+  - "tests/fixtures/**"
+  - "crates/*/tests/fixtures/**"
+rule:
+  all:
+    - kind: tuple_expression
+    - has:
+        pattern: $X.clone()
+        follows:
+          pattern: $X.clone()
+          follows:
+            pattern: $X.clone()
+            stopBy: end
+          stopBy: end

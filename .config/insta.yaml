@@ -1,0 +1,6 @@
+behavior:
+  require_full_match: true
+test:
+  unreferenced: reject
+review:
+  warn_undiscovered: true

@@ -1,0 +1,87 @@
+# The latest stable mise is the floor; CI pins the same version.
+min_version = "2026.12.11"
+
+[settings]
+# Every tool comes from the locks, whether a config file, a task or the command
+# line needs it. A tool with no entry fails instead of being looked up.
+locked = true
+lockfile = true
+# The platforms CI and contributors use, from the platforms answer. Without
+# it, mise install fills every tool up to the platforms any tool already
+# records, and rewrites the locks.
+lockfile_platforms = ["linux-x64", "linux-arm64", "macos-arm64"]
+
+[settings.task]
+# Keep user-global tasks out of repository task listings.
+ls_global = false
+# Require explicit usage specs instead of inferring them from run text.
+disable_spec_from_run_scripts = true
+
+# Every tool this root declares must match mise.lock or mise.<env>.lock.
+[tool_config]
+locked = true
+
+# mise's mr_boxington option wraps cargo with the tool named mr-boxington.
+# The alias points that name at the downstream mbx release.
+# Only that release reads the compressed objects in the shared R2 cache.
+[tool_alias]
+mr-boxington = "packslip:victor-software-house/mr-boxington"
+
+# The toolchain lives here instead of in mise.dev.toml, because CI loads only
+# MISE_ENV=ci. The stable pin equals rust-toolchain.toml and rust-version.
+[tools]
+rust = [
+  # Pinned stable: build, lint, test.
+  { version = "1.100.0", profile = "minimal", components = "clippy", mr_boxington = true },
+  # rustfmt's unstable options, and rustdoc as docs.rs builds it.
+  { version = "nightly-2026-11-18", profile = "minimal", components = "rustfmt" },
+]
+mr-boxington = "2.2.1-vsh.1"
+
+# The shared Rust tasks read their toolchains from here and name none.
+[env]
+# format runs rustfmt on the nightly, for its unstable options.
+RUSTFMT_TOOLCHAIN = "+nightly-2026-11-18"
+# doc builds on the nightly, as docs.rs does.
+RUST_NIGHTLY = "nightly-2026-11-18"
+# cargo skips a crates.io release younger than this, unless Cargo.lock contains it.
+CARGO_REGISTRY_GLOBAL_MIN_PUBLISH_AGE = "3 days"
+# The crates.io logins whose crates `mise run update:own` takes past the cooldown.
+CARGO_TRUSTED_OWNERS = "any-victor"
+# The mbx remote cache.
+# A URL a CI step exported for this repository wins.
+# Elsewhere it is the machine's bucket joined with this repository's id.
+# Where the machine has no key, the URL renders empty, which mbx reads as no remote.
+#
+# A URL inherited from another repository's environment, or an empty one,
+# does not end with this id, so it never names another prefix.
+# The line-ending backslashes join the parts into one value.
+MBX_REMOTE_URL = """\
+  {% set url = env.MBX_REMOTE_URL | default(value="") %}\
+  {% set bucket = env.MBX_CACHE_BUCKET_URL | default(value="") | trim_end(pat="/") %}\
+  {% if url | split(pat="/") | last == "1502334797" %}{{ url }}\
+  {% elif bucket %}{{ bucket }}/1502334797\
+  {% endif %}"""
+MBX_REMOTE_NAMESPACE = "{{ env.MBX_REMOTE_NAMESPACE | default(value='v1') }}"
+MBX_SUMMARY = "off"
+MBX_SAVINGS = "off"
+# specs:budget reads the word budget of each file kind from here.
+OPENSPEC_BUDGETS = "proposal=600 design=2500 tasks=1500 note=60 spec=1200 research=2500"
+
+# The one gate, composed from the pieces this repository keeps. deny:advisories
+# and semver need the network, so they run as their own CI steps.
+[tasks.verify]
+description = "Every offline check this repository runs"
+depends = [
+  "check:toolchain",
+  "format",
+  "lint",
+  "check:features",
+  "test",
+  "test:doc",
+  "doc",
+  "deny",
+  "deps",
+  "check:versions",
+  "check:repo",
+]

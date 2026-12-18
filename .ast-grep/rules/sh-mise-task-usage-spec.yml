@@ -1,0 +1,60 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/ast-grep/ast-grep/main/schemas/bash_rule.json
+id: sh-mise-task-usage-spec
+language: Bash
+severity: error
+message: Manual CLI argument or usage parsing in a mise task script
+note: >-
+  Declare CLI arguments and flags with `#USAGE` headers or a shared
+  `.usage.kdl` flagset (`#USAGE include file="../lib/<name>.usage.kdl"`) and
+  read `${usage_<name>}` instead of parsing `$1`, `$#`, `shift`, `getopts`,
+  or printing `usage: $0` by hand.
+files:
+  - "mise-tasks/**"
+ignores:
+  - "mise-tasks/lib/**"
+utils:
+  top-level:
+    not:
+      inside:
+        kind: function_definition
+        stopBy: end
+rule:
+  any:
+    - all:
+        - any:
+            - kind: simple_expansion
+            - kind: expansion
+        - has:
+            kind: variable_name
+            regex: '^[1-9][0-9]*$'
+        - matches: top-level
+    - all:
+        - kind: command
+        - has:
+            field: name
+            kind: command_name
+            regex: '^(shift|getopts)$'
+        - matches: top-level
+    - all:
+        - any:
+            - all:
+                - kind: simple_expansion
+                - has:
+                    kind: special_variable_name
+                    regex: '^#$'
+            - all:
+                - kind: expansion
+                - regex: '^\$\{#\}$'
+        - matches: top-level
+    - all:
+        - kind: string
+        - regex: '(?i)\busage:\s*\$\{?0\}?'
+        - has:
+            any:
+              - kind: simple_expansion
+              - kind: expansion
+            has:
+              any:
+                - kind: variable_name
+                - kind: special_variable_name
+              regex: '^0$'

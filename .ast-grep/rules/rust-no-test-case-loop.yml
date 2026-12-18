@@ -1,0 +1,326 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/ast-grep/ast-grep/main/schemas/rust_rule.json
+id: rust-no-test-case-loop
+language: rust
+severity: error
+message: Test iterates over a case table or aggregates cases with .join("\n") instead of using rstest
+note: >-
+  Use #[rstest] with #[case::name(...)], #[values(...)], and #[fixture] so each
+  case runs as its own named test with an isolated assertion, or use
+  insta::glob! over real-extension fixtures under tests/fixtures/. Never write
+  for ... in [...] case loops, tuple-slice assertion helper loops, or
+  push/map case results into lines.join("\n") for insta::assert_snapshot!.
+ignores:
+  - "**/test_support/**"
+  - "**/*-test-support/**"
+  - "**/tests/it/common.rs"
+  - "**/tests/it/common/**"
+  - "**/fixture.rs"
+  - "**/ctl-fixture/**"
+  - "tests/fixtures/**"
+  - "crates/*/tests/fixtures/**"
+utils:
+  test-fn-attr:
+    all:
+      - kind: attribute_item
+      - regex: '^\#\[(?:[A-Za-z0-9_]+::)*(?:test|rstest)(?:\s*\([^)]*\))?\]$'
+  attr-stop:
+    not:
+      any:
+        - kind: attribute_item
+        - kind: line_comment
+        - kind: block_comment
+  case-list-literal:
+    any:
+      - kind: array_expression
+      - all:
+          - kind: reference_expression
+          - has:
+              field: value
+              kind: array_expression
+      - all:
+          - kind: macro_invocation
+          - has:
+              field: macro
+              regex: '^(?:(?:std|alloc)::)?vec$'
+  case-list-binding:
+    any:
+      - all:
+          - kind: let_declaration
+          - has:
+              field: pattern
+              pattern: $CASES
+          - has:
+              field: value
+              matches: case-list-literal
+      - all:
+          - kind: const_item
+          - has:
+              field: name
+              pattern: $CASES
+          - has:
+              field: value
+              matches: case-list-literal
+  case-list-ref:
+    any:
+      - matches: case-list-literal
+      - all:
+          - kind: identifier
+          - pattern: $CASES
+          - inside:
+              stopBy: end
+              has:
+                matches: case-list-binding
+      - all:
+          - kind: reference_expression
+          - has:
+              field: value
+              kind: identifier
+              pattern: $CASES
+          - inside:
+              stopBy: end
+              has:
+                matches: case-list-binding
+  case-iterable:
+    any:
+      - matches: case-list-ref
+      - all:
+          - kind: call_expression
+          - has:
+              field: function
+              kind: field_expression
+              all:
+                - has:
+                    field: field
+                    kind: field_identifier
+                    regex: |-
+                      (?x)^(?:iter|into_iter|enumerate|copied|cloned|rev
+                      |filter|zip|skip|take|chain|filter_map|inspect)$
+                - has:
+                    field: value
+                    matches: case-iterable
+  assert-macro:
+    all:
+      - kind: macro_invocation
+      - has:
+          field: macro
+          regex: |
+            (?x)^(?:(?:core|std|insta|pretty_assertions)::)*
+            (?:(?:debug_)?assert(?:_eq|_ne|_matches)?
+              |assert_(?:compact_debug_|debug_|compact_json_|json_
+                |yaml_|toml_|csv_|ron_|binary_)?snapshot)$
+  assert-or-err-check:
+    any:
+      - matches: assert-macro
+      - all:
+          - kind: macro_invocation
+          - has:
+              field: macro
+              regex: '^(?:(?:core|std)::)?panic$'
+      - all:
+          - kind: call_expression
+          - has:
+              field: function
+              kind: field_expression
+              has:
+                field: field
+                kind: field_identifier
+                regex: '^(?:unwrap_err|expect_err)$'
+  tuple-case-param:
+    all:
+      - kind: parameter
+      - has:
+          field: pattern
+          pattern: $CASES
+      - has:
+          field: type
+          any:
+            - all:
+                - kind: array_type
+                - has:
+                    field: element
+                    kind: tuple_type
+            - all:
+                - kind: reference_type
+                - has:
+                    field: type
+                    kind: array_type
+                    has:
+                      field: element
+                      kind: tuple_type
+  snapshot-macro:
+    all:
+      - kind: macro_invocation
+      - has:
+          field: macro
+          regex: '^(?:insta::)?assert_snapshot$'
+  map-over-case-list:
+    all:
+      - kind: call_expression
+      - has:
+          field: function
+          kind: field_expression
+          all:
+            - has:
+                field: field
+                kind: field_identifier
+                regex: '^(?:flat_)?map$'
+            - has:
+                field: value
+                matches: case-iterable
+rule:
+  any:
+    - all:
+        - inside:
+            kind: function_item
+            stopBy: end
+            follows:
+              matches: test-fn-attr
+              stopBy:
+                matches: attr-stop
+        - any:
+            - all:
+                - kind: for_expression
+                - has:
+                    field: value
+                    matches: case-iterable
+                - has:
+                    field: body
+                    has:
+                      matches: assert-or-err-check
+                      stopBy: end
+            - all:
+                - kind: for_expression
+                - has:
+                    field: value
+                    matches: case-iterable
+                - has:
+                    field: body
+                    has:
+                      all:
+                        - kind: call_expression
+                        - has:
+                            field: function
+                            kind: field_expression
+                            all:
+                              - has:
+                                  field: field
+                                  kind: field_identifier
+                                  regex: '^push$'
+                              - has:
+                                  field: value
+                                  kind: identifier
+                                  pattern: $AGG
+                      stopBy: end
+                - inside:
+                    kind: block
+                    stopBy: end
+                    has:
+                      all:
+                        - matches: snapshot-macro
+                        - has:
+                            kind: token_tree
+                            has:
+                              kind: identifier
+                              pattern: $AGG
+                              precedes:
+                                all:
+                                  - regex: '^\.$'
+                                  - precedes:
+                                      all:
+                                        - kind: identifier
+                                        - regex: '^join$'
+                                        - precedes:
+                                            all:
+                                              - kind: token_tree
+                                              - regex: '^\(\s*"\\n"\s*\)$'
+                                            stopBy: neighbor
+                                      stopBy: neighbor
+                                stopBy: neighbor
+                      stopBy: end
+            - all:
+                - kind: let_declaration
+                - has:
+                    field: pattern
+                    kind: identifier
+                    pattern: $AGG
+                - has:
+                    field: value
+                    has:
+                      matches: map-over-case-list
+                      stopBy: end
+                - inside:
+                    kind: block
+                    stopBy: end
+                    has:
+                      all:
+                        - matches: snapshot-macro
+                        - has:
+                            kind: token_tree
+                            has:
+                              kind: identifier
+                              pattern: $AGG
+                              precedes:
+                                all:
+                                  - regex: '^\.$'
+                                  - precedes:
+                                      all:
+                                        - kind: identifier
+                                        - regex: '^join$'
+                                        - precedes:
+                                            all:
+                                              - kind: token_tree
+                                              - regex: '^\(\s*"\\n"\s*\)$'
+                                            stopBy: neighbor
+                                      stopBy: neighbor
+                                stopBy: neighbor
+                      stopBy: end
+            - all:
+                - matches: snapshot-macro
+                - has:
+                    kind: token_tree
+                    all:
+                      - regex: '\.\s*join\s*\(\s*"\\n"\s*\)'
+                      - regex: |-
+                          (?x)
+                          (?:
+                            (?:^|[(,\s&]|\b(?:(?:std|alloc)::)?vec!\s*)
+                            \[(?:[^\[\]]|\[(?:[^\[\]]|\[[^\[\]]*\])*\])*\]
+                            |
+                            \b(?:(?:std|alloc)::)?vec!\s*
+                            (?:\((?:[^()]|\([^()]*\))*\)|\{(?:[^{}]|\{[^{}]*\})*\})
+                          )
+                          \s*\.\s*(?:into_)?iter\s*\(\s*\)
+                          (?:\s*\.\s*(?:copied|cloned|enumerate|rev|filter|zip|skip|take
+                            |chain|filter_map|inspect)
+                            \s*\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\))*
+                          \s*\.\s*(?:flat_)?map\s*\(
+    - all:
+        - kind: for_expression
+        - has:
+            field: value
+            any:
+              - all:
+                  - kind: identifier
+                  - pattern: $CASES
+              - all:
+                  - kind: call_expression
+                  - has:
+                      field: function
+                      kind: field_expression
+                      has:
+                        field: value
+                        kind: identifier
+                        pattern: $CASES
+        - has:
+            field: body
+            has:
+              matches: assert-macro
+              stopBy: end
+        - inside:
+            kind: function_item
+            stopBy: end
+            has:
+              field: parameters
+              has:
+                matches: tuple-case-param
+                stopBy: end

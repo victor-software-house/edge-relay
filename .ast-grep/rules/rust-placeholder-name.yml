@@ -1,0 +1,76 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/ast-grep/ast-grep/main/schemas/rust_rule.json
+id: placeholder-name
+language: rust
+severity: error
+message: Declared Rust name uses a placeholder word
+note: >-
+  Name the type, field, variant, function, or module after what the value is
+  instead of ending in Kind, Type, Info, Data, Item, Value, Thing, Helper,
+  Util, Manager, or Misc.
+ignores:
+  - "tests/fixtures/**"
+  - "crates/*/tests/fixtures/**"
+rule:
+  all:
+    - any:
+        - all:
+            - kind: type_identifier
+            - any:
+                - inside:
+                    kind: struct_item
+                    field: name
+                - inside:
+                    kind: enum_item
+                    field: name
+                - inside:
+                    kind: trait_item
+                    field: name
+                - inside:
+                    kind: type_item
+                    field: name
+        - all:
+            - kind: field_identifier
+            - inside:
+                kind: field_declaration
+                field: name
+        - all:
+            - kind: identifier
+            - any:
+                - inside:
+                    kind: enum_variant
+                    field: name
+                - inside:
+                    kind: function_item
+                    field: name
+                - inside:
+                    kind: mod_item
+                    field: name
+    - any:
+        - regex: |
+            (?x)(?:^|[a-z0-9])
+            (?:Kind|Type|Info|Data|Item|Value|Thing|Helper|Util|Manager|Misc)s?$
+        - regex: |
+            (?x)(?:^|_)
+            (?:kind|type|info|data|item|value|thing|helper|util|manager|misc)s?$
+    - not:
+        regex: '^(?:Metadata|DataSource)$'
+    - not:
+        inside:
+          kind: function_item
+          field: name
+          follows:
+            kind: attribute_item
+            regex: '^#\[(?:(?:core|std)::prelude::v1::)?test\]$'
+            stopBy:
+              not:
+                any:
+                  - kind: attribute_item
+                  - kind: line_comment
+                  - kind: block_comment
+    - not:
+        inside:
+          kind: impl_item
+          has:
+            field: trait
+            regex: '.+'
+          stopBy: end

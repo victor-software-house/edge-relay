@@ -1,0 +1,14 @@
+[tasks."template:check"]
+description = "Fail when the newest template tag would change this repository"
+tools = { uv = "0.13.9", python = "3.15.2" }
+file = ".config/mise/scripts/template/check.sh"
+
+[tasks."template:off"]
+description = "Turn template pieces off and keep their files"
+tools = { uv = "0.13.9", python = "3.15.2", yq = "4.54.1" }
+file = ".config/mise/scripts/template/off.sh"
+
+[tasks."template:on"]
+description = "Turn template pieces on and lock their tools"
+tools = { uv = "0.13.9", python = "3.15.2", yq = "4.54.1" }
+file = ".config/mise/scripts/template/on.sh"

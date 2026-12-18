@@ -1,0 +1,67 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/ast-grep/ast-grep/main/schemas/rust_rule.json
+id: rust-no-discarded-test-error
+language: rust
+severity: error
+message: Test discards .unwrap_err() or .expect_err() without checking the error
+note: >-
+  Bind the error and assert its typed variant, downcast it, or snapshot the
+  formatted message with insta::assert_snapshot!. Discarding .unwrap_err() or
+  .expect_err() lets unrelated failures such as mock-routing misses pass.
+ignores:
+  - "**/test_support/**"
+  - "**/*-test-support/**"
+  - "**/tests/it/common.rs"
+  - "**/tests/it/common/**"
+  - "**/fixture.rs"
+  - "**/ctl-fixture/**"
+  - "tests/fixtures/**"
+  - "crates/*/tests/fixtures/**"
+utils:
+  unwrap-err-call:
+    all:
+      - kind: call_expression
+      - has:
+          field: function
+          kind: field_expression
+          has:
+            field: field
+            kind: field_identifier
+            regex: '^(?:unwrap_err|expect_err)$'
+  test-fn-attr:
+    all:
+      - kind: attribute_item
+      - regex: '^\#\[(?:[A-Za-z0-9_]+::)*(?:test|rstest)(?:\s*\([^)]*\))?\]$'
+  attr-stop:
+    not:
+      any:
+        - kind: attribute_item
+        - kind: line_comment
+        - kind: block_comment
+  in-any-test:
+    any:
+      - matches: rust-in-test-code
+      - inside:
+          stopBy: end
+          all:
+            - kind: function_item
+            - follows:
+                matches: test-fn-attr
+                stopBy:
+                  matches: attr-stop
+rule:
+  all:
+    - matches: in-any-test
+    - any:
+        - all:
+            - kind: let_declaration
+            - has:
+                field: pattern
+                regex: '^_$'
+            - has:
+                field: value
+                matches: unwrap-err-call
+        - all:
+            - kind: expression_statement
+            - has:
+                matches: unwrap-err-call
+                stopBy: neighbor

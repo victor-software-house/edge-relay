@@ -1,0 +1,9 @@
+# Loaded when `MISE_ENV` has `coverage`.
+# Stays out of the default profile so normal runs skip these tools.
+
+[tools]
+rust = [
+  { version = "1.100.0", profile = "minimal", components = "clippy,llvm-tools", mr_boxington = true },
+]
+"github:taiki-e/cargo-llvm-cov" = "0.9.3"
+nushell = "0.117.0"

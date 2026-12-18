@@ -1,0 +1,40 @@
+# TOML lint and format rules, checked by `mise run lint:toml` and `mise run format:toml`.
+toml-version = "v1.0.0"
+
+[files]
+exclude = ["target/**", "tests/fixtures/**", "crates/*/tests/fixtures/**"]
+
+[format.rules]
+indent-width = 2
+line-width = 100
+
+[lint.rules]
+dotted-keys-out-of-order = "error"
+key-empty = "error"
+tables-out-of-order = "error"
+
+[schema.format.rules]
+array-values-order.enabled = false
+table-keys-order.enabled = false
+
+# Pin Cargo.toml to TOML v1.0.0 so tombi does not emit multi-line inline tables
+# that TOML 1.0 parsers reject.
+[[schemas]]
+toml-version = "v1.0.0"
+path = "tombi://www.schemastore.org/cargo.json"
+include = ["Cargo.toml", "**/Cargo.toml"]
+
+# The Copier template owns the formatting layout of the files it renders,
+# while `mise run lint:toml` still checks them.
+[[overrides]]
+files.include = [
+  ".miserc.toml",
+  "committed.toml",
+  "mise.dev.toml",
+  "mise.ci.toml",
+  "rust-toolchain.toml",
+  "rustfmt.toml",
+  "clippy.toml",
+  "deny.toml",
+]
+format.enabled = false

@@ -1,0 +1,8 @@
+# Loaded when `MISE_ENV` has `checks`: locally through .miserc.toml, and in
+# CI by the Build and test and Static checks jobs, which run these tools.
+# The other jobs skip them.
+
+[tools]
+"github:EmbarkStudios/cargo-deny" = "0.21.0"
+"github:bnjbvr/cargo-machete" = "0.10.1"
+jq = "1.8.2"

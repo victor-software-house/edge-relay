@@ -1,0 +1,59 @@
+name: CI
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  merge_group:
+  workflow_dispatch:
+
+# The shared Verify job reads this run and the runs that replaced it.
+permissions:
+  actions: read
+  contents: read
+  pull-requests: read
+
+concurrency:
+  # Every merge queue entry shares one group.
+  # A newer entry's run therefore cancels the runs of the entries ahead of it.
+  # The queue merges on the result of the newest entry, whose merge-group
+  # commit contains every entry ahead of it.
+  #
+  # That works only while the queue groups HEADGREEN. Under ALLGREEN, a
+  # cancelled entry fails.
+  # Outside the queue, a draft run gets a group of its own, so it never cancels
+  # the ready run.
+  group: >-
+    ci-${{ github.workflow }}-${{ github.event_name == 'merge_group' && format('queue-{0}',
+    github.event.merge_group.base_ref) || format('{0}-{1}{2}', github.event_name,
+    github.event.pull_request.number || github.ref_name, github.event.pull_request.draft && '-draft'
+    || '') }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    if: ${{ !github.event.pull_request.draft }}
+    # The shared jobs that install tools download through the release mirror.
+    # They exchange the job's OIDC token for a session token, with the
+    # organization's mirror key. The caller therefore grants id-token: write.
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+      pull-requests: read
+    uses: victor-software-house/actions/.github/workflows/rust-ci.yml@c36ca36fe657ad69a0f5e445c1be0628fe63b02a # main, 2026-12-18
+    with:
+      mise-version: 2026.12.11
+      advisories: true
+      semver: false
+      coverage: true
+      coverage-min-lines: "80"
+      coverage-min-regions: "75"
+      coverage-min-diff: "85"
+      timeout-minutes: 8
+      build-runner: '["ubuntu-26.04"]'
+      read-only-runner: '["ubuntu-26.04"]'
+      light-runner: ubuntu-26.04
+      cache-volume: false
+    secrets:
+      RELEASE_MIRROR_URL: ${{ secrets.RELEASE_MIRROR_URL }}
+      RELEASE_MIRROR_CI_KEY: ${{ secrets.RELEASE_MIRROR_CI_KEY }}

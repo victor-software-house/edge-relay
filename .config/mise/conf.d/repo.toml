@@ -1,0 +1,17 @@
+[task_templates."ci:sharded"]
+usage = '''
+flag "--shard <shard>" env="SHARD" help="Shard slice as i/N (1-based)"
+'''
+
+[tasks."check:repo"]
+description = "Run every repository check"
+depends = [{ tag = "check", optional = true }]
+run = [
+  'test ! -e mise-tasks/check/local.sh || { echo "✘ remove mise-tasks/check/local.sh"; exit 1; }',
+]
+
+[tasks."lint:mise-layout"]
+description = "Mise configs and tasks follow policy/mise_task_layout"
+tags = ["check"]
+tools = { conftest = "0.71.1" }
+file = ".config/mise/scripts/lint/mise-layout.sh"

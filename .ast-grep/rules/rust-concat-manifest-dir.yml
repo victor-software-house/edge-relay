@@ -1,0 +1,50 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/ast-grep/ast-grep/main/schemas/rust_rule.json
+id: concat-manifest-dir
+language: rust
+severity: error
+message: include_str!/include_bytes! uses concat!(env!("CARGO_MANIFEST_DIR"), ...)
+note: >-
+  Move production embedded files under src/assets/ with a relative literal (or
+  bakelit::bake!), and load test fixtures via ctl-fixture (fixtures! / fixture!)
+  or rstest #[files(...)]. Only #[cfg(doctest)] README.md doctests are exempt.
+ignores:
+  - "**/benches/**"
+  - "**/examples/**"
+  - "tests/fixtures/**"
+  - "crates/*/tests/fixtures/**"
+utils:
+  doctest-attr:
+    all:
+      - kind: attribute_item
+      - regex: '^\#\[cfg\(\s*doctest\s*\)\]$'
+  attr-stop:
+    not:
+      any:
+        - kind: attribute_item
+        - kind: line_comment
+        - kind: block_comment
+  in-doctest-item:
+    inside:
+      stopBy: end
+      any:
+        - follows:
+            matches: doctest-attr
+            stopBy:
+              matches: attr-stop
+        - precedes:
+            matches: doctest-attr
+            stopBy:
+              matches: attr-stop
+rule:
+  all:
+    - kind: macro_invocation
+    - has:
+        field: macro
+        regex: '^(?:(?:core|std)::)?include(?:_str|_bytes)?$'
+    - has:
+        kind: token_tree
+        regex: |
+          (?x)^\(\s*(?:(?:core|std)::)?concat!\s*\(\s*
+          (?:(?:core|std)::)?env!\s*\(\s*"CARGO_MANIFEST_DIR"\s*\)
+    - not:
+        matches: in-doctest-item

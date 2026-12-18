@@ -1,0 +1,216 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/ast-grep/ast-grep/main/schemas/rust_rule.json
+id: no-literal-line-join
+language: rust
+severity: error
+message: String literal assembled with .join(), .concat(), or literal + instead of a plain literal, indoc!/formatdoc!, or a fixture
+note: >-
+  Write literal text as one string, with indoc! or formatdoc! for multiline
+  text, a template or structured editor (such as toml_edit), or a file under
+  tests/fixtures/. Binding a literal slice to a const, static, or let variable
+  before calling .join("\n") or .concat() is also forbidden. Dynamic slices such
+  as lines.join("\n") or [prefix, &dynamic].concat(), non-empty separators such
+  as ", " or "\r\n", repeat arrays such as ["x"; 3].join("\n"), and
+  owned-literal + dynamic expressions stay allowed.
+ignores:
+  - "tests/fixtures/**"
+  - "crates/*/tests/fixtures/**"
+utils:
+  literal-string-array:
+    any:
+      - all:
+          - kind: array_expression
+          - has:
+              any:
+                - kind: string_literal
+                - kind: raw_string_literal
+              follows:
+                any:
+                  - kind: string_literal
+                  - kind: raw_string_literal
+                stopBy: end
+          - not:
+              has:
+                not:
+                  any:
+                    - kind: string_literal
+                    - kind: raw_string_literal
+                    - kind: line_comment
+                    - kind: block_comment
+                    - regex: '^[\[\],]$'
+      - all:
+          - kind: macro_invocation
+          - has:
+              field: macro
+              regex: '^(?:(?:std|alloc)::)?vec$'
+          - has:
+              kind: token_tree
+              all:
+                - has:
+                    any:
+                      - kind: string_literal
+                      - kind: raw_string_literal
+                    follows:
+                      any:
+                        - kind: string_literal
+                        - kind: raw_string_literal
+                      stopBy: end
+                - not:
+                    has:
+                      not:
+                        any:
+                          - kind: string_literal
+                          - kind: raw_string_literal
+                          - kind: line_comment
+                          - kind: block_comment
+                          - regex: '^[\[\]\(\)\{\},]$'
+  literal-string-list:
+    any:
+      - matches: literal-string-array
+      - all:
+          - kind: reference_expression
+          - has:
+              field: value
+              matches: literal-string-array
+      - all:
+          - kind: parenthesized_expression
+          - has:
+              any:
+                - matches: literal-string-array
+                - all:
+                    - kind: reference_expression
+                    - has:
+                        field: value
+                        matches: literal-string-array
+  literal-string-list-binding:
+    any:
+      - all:
+          - kind: const_item
+          - has:
+              field: name
+              pattern: $NAME
+          - has:
+              field: value
+              matches: literal-string-list
+      - all:
+          - kind: static_item
+          - has:
+              field: name
+              pattern: $NAME
+          - has:
+              field: value
+              matches: literal-string-list
+      - all:
+          - kind: let_declaration
+          - not:
+              has:
+                kind: mutable_specifier
+          - has:
+              field: pattern
+              pattern: $NAME
+          - has:
+              field: value
+              matches: literal-string-list
+  newline-or-empty-join-or-concat:
+    any:
+      - all:
+          - has:
+              field: arguments
+              kind: arguments
+              regex: '^\(\s*"(?:\\n)?"\s*\)$'
+          - has:
+              field: function
+              kind: field_expression
+              has:
+                field: field
+                kind: field_identifier
+                regex: '^join$'
+      - all:
+          - has:
+              field: arguments
+              kind: arguments
+              regex: '^\(\s*\)$'
+          - has:
+              field: function
+              kind: field_expression
+              has:
+                field: field
+                kind: field_identifier
+                regex: '^concat$'
+rule:
+  any:
+    - all:
+        - kind: call_expression
+        - matches: newline-or-empty-join-or-concat
+        - has:
+            field: function
+            kind: field_expression
+            has:
+              field: value
+              matches: literal-string-list
+    - all:
+        - kind: call_expression
+        - matches: newline-or-empty-join-or-concat
+        - has:
+            field: function
+            kind: field_expression
+            has:
+              field: value
+              kind: identifier
+              pattern: $NAME
+        - inside:
+            stopBy: end
+            has:
+              matches: literal-string-list-binding
+    - all:
+        - kind: binary_expression
+        - has:
+            field: operator
+            regex: '^\+$'
+        - has:
+            field: right
+            any:
+              - kind: string_literal
+              - kind: raw_string_literal
+        - has:
+            field: left
+            kind: call_expression
+            any:
+              - all:
+                  - has:
+                      field: arguments
+                      kind: arguments
+                      regex: '^\(\s*\)$'
+                  - has:
+                      field: function
+                      kind: field_expression
+                      all:
+                        - has:
+                            field: field
+                            kind: field_identifier
+                            regex: '^to_(?:owned|string)$'
+                        - has:
+                            field: value
+                            any:
+                              - kind: string_literal
+                              - kind: raw_string_literal
+              - all:
+                  - has:
+                      field: function
+                      regex: '^(?:(?:std|alloc)::string::)?String::from$'
+                  - has:
+                      field: arguments
+                      kind: arguments
+                      all:
+                        - has:
+                            any:
+                              - kind: string_literal
+                              - kind: raw_string_literal
+                        - not:
+                            has:
+                              not:
+                                any:
+                                  - kind: string_literal
+                                  - kind: raw_string_literal
+                                  - kind: line_comment
+                                  - kind: block_comment
+                                  - regex: '^[\(\),]$'

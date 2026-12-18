@@ -1,0 +1,31 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/ast-grep/ast-grep/main/schemas/rust_rule.json
+id: long-inline-snapshot
+language: rust
+severity: error
+message: Inline snapshot exceeds 10 lines
+note: >-
+  Remove the @ argument and accept a file snapshot under snapshots/ with
+  INSTA_UPDATE=always so the expected output is reviewed as its own file.
+ignores:
+  - "tests/fixtures/**"
+  - "crates/*/tests/fixtures/**"
+rule:
+  all:
+    - any:
+        - kind: raw_string_literal
+        - kind: string_literal
+    - follows:
+        regex: '^@$'
+        stopBy: neighbor
+    - inside:
+        kind: macro_invocation
+        stopBy: end
+        has:
+          field: macro
+          regex: 'assert_.*snapshot$'
+    - any:
+        - regex: '(?s)^r#*"\r?\n(?:[^\n]*\n){11,}'
+        - all:
+            - not:
+                regex: '^r#*"\r?\n'
+            - regex: '(?s)(?:[^\n]*\n){10,}[^\n"]'

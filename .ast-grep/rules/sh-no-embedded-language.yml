@@ -1,0 +1,44 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/ast-grep/ast-grep/main/schemas/bash_rule.json
+id: sh-no-embedded-language
+language: Bash
+severity: error
+message: Embedded interpreter or inline awk program inside a shell script
+note: >-
+  Write dedicated `.py`, `.ts`, or `.awk` files (invoked via `-f`), or use
+  structured tools such as `jq`, `yq`, `tombi`, or Nix `formats.toml` instead
+  of inline `awk`, `python -c`, `node -e`, `perl -e`, or `ruby -e`.
+rule:
+  kind: command
+  any:
+    - all:
+        - has:
+            field: name
+            pattern: $CMD
+            kind: command_name
+            regex: '^(g|m|n)?awk$'
+        - not:
+            has:
+              kind: word
+              regex: '^(-f|--file)$'
+    - all:
+        - has:
+            field: name
+            pattern: $CMD
+            kind: command_name
+            regex: '^python(3(\.[0-9]+)?)?$'
+        - has:
+            kind: word
+            regex: '^-c$'
+    - all:
+        - has:
+            field: name
+            pattern: $CMD
+            kind: command_name
+            regex: '^(node|bun|perl|ruby)$'
+        - has:
+            kind: word
+            regex: '^(-e|--eval)$'
+labels:
+  CMD:
+    style: primary
+    message: move this inline program into a dedicated script file

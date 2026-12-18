@@ -1,0 +1,44 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/ast-grep/ast-grep/main/schemas/rust_rule.json
+id: rust-no-imperative-test-fs
+language: rust
+severity: error
+message: Imperative filesystem setup inside Rust test code
+note: >-
+  Move test inputs into real-extension fixture files under tests/fixtures/ and
+  stage them through ctl_fixture::Suite (copy_fixture_dir, file) or a dedicated
+  test-support module matched by rust_fixture_support_globs.
+ignores:
+  - "**/test_support/**"
+  - "**/*-test-support/**"
+  - "**/tests/it/common.rs"
+  - "**/tests/it/common/**"
+  - "**/fixture.rs"
+  - "**/ctl-fixture/**"
+  - "tests/fixtures/**"
+  - "crates/*/tests/fixtures/**"
+utils:
+  test-fn-attr:
+    all:
+      - kind: attribute_item
+      - regex: '^\#\[(?:[A-Za-z0-9_]+::)*(?:test|rstest)(?:\s*\([^)]*\))?\]$'
+  attr-stop:
+    not:
+      any:
+        - kind: attribute_item
+        - kind: line_comment
+        - kind: block_comment
+rule:
+  all:
+    - kind: call_expression
+    - has:
+        field: function
+        regex: '^(?:(?:std::)?fs::(?:write|create_dir|create_dir_all)|(?:tempfile::)?(?:TempDir::new|tempdir))$'
+    - any:
+        - matches: rust-in-test-code
+        - inside:
+            kind: function_item
+            stopBy: end
+            follows:
+              matches: test-fn-attr
+              stopBy:
+                matches: attr-stop

@@ -1,0 +1,18 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/ast-grep/ast-grep/main/schemas/bash_rule.json
+id: sh-mise-task-no-inline-mise-env
+language: Bash
+severity: error
+message: Inline MISE_ENV assignment inside a mise task script
+note: >-
+  Load mise profiles through repository configuration or the caller
+  environment instead of setting `MISE_ENV` inside a `mise-tasks/` script.
+files:
+  - "mise-tasks/**"
+ignores:
+  - "mise-tasks/lib/**"
+rule:
+  kind: variable_assignment
+  has:
+    field: name
+    kind: variable_name
+    regex: '^MISE_ENV$'

@@ -1,0 +1,30 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/ast-grep/ast-grep/main/schemas/rust_rule.json
+id: rust-no-raw-manifest-dir-in-it
+language: rust
+severity: error
+message: Integration test file resolves CARGO_MANIFEST_DIR by hand instead of using declarative fixture helpers
+note: >-
+  Load committed real-extension fixtures via ctl-fixture (fixtures! / fixture!)
+  or rstest #[files("tests/fixtures/...")] instead of hand-building paths with
+  env!("CARGO_MANIFEST_DIR").
+files:
+  - "**/tests/**/*.rs"
+  - "**/tests.rs"
+ignores:
+  - "**/test_support/**"
+  - "**/*-test-support/**"
+  - "**/tests/it/common.rs"
+  - "**/tests/it/common/**"
+  - "**/fixture.rs"
+  - "**/ctl-fixture/**"
+  - "tests/fixtures/**"
+  - "crates/*/tests/fixtures/**"
+rule:
+  all:
+    - kind: macro_invocation
+    - has:
+        field: macro
+        regex: '^(?:(?:core|std)::)?env$'
+    - has:
+        kind: token_tree
+        regex: '(?s)^[\(\[\{]\s*r?#*"CARGO_MANIFEST_DIR"#*(?:\s*,.*)?[\)\]\}]$'

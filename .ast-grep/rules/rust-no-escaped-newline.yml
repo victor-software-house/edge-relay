@@ -1,0 +1,134 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/ast-grep/ast-grep/main/schemas/rust_rule.json
+id: no-escaped-newline
+language: rust
+severity: error
+message: Multiline string literal or consecutive newline pushes avoid readable text
+note: >-
+  Write multiline text with indoc!, formatdoc!, an Askama or MiniJinja template,
+  a structured format editor such as toml_edit, or a file under tests/fixtures/.
+  Do not dodge this rule with back-to-back .push('\n') / .push_str("\n") calls,
+  consecutive literal .push_str() lines, or "\n".repeat(N). Single trailing
+  newlines like "1.2.3\n", CRLF fixtures with \r, raw strings, and a single
+  '\n' push stay allowed.
+ignores:
+  - "tests/fixtures/**"
+  - "crates/*/tests/fixtures/**"
+utils:
+  newline-push-stmt:
+    kind: expression_statement
+    any:
+      - pattern: $OUT.push('\n');
+      - pattern: $OUT.push_str("\n");
+  literal-nl-push-stmt:
+    kind: expression_statement
+    has:
+      kind: call_expression
+      all:
+        - has:
+            field: function
+            kind: field_expression
+            all:
+              - has:
+                  field: value
+                  pattern: $OUT
+              - has:
+                  field: field
+                  kind: field_identifier
+                  regex: '^push_str$'
+        - has:
+            field: arguments
+            kind: arguments
+            all:
+              - has:
+                  kind: string_literal
+                  regex: '(?s)(?:^|[^\\])(?:\\\\)*\\n"$'
+                  not:
+                    regex: '(?:^|[^\\])(?:\\\\)*\\r'
+              - not:
+                  has:
+                    not:
+                      any:
+                        - kind: string_literal
+                        - kind: line_comment
+                        - kind: block_comment
+                        - regex: '^[\(\),]$'
+  literal-push-str-stmt:
+    kind: expression_statement
+    has:
+      kind: call_expression
+      all:
+        - has:
+            field: function
+            kind: field_expression
+            all:
+              - has:
+                  field: value
+                  pattern: $OUT
+              - has:
+                  field: field
+                  kind: field_identifier
+                  regex: '^push_str$'
+        - has:
+            field: arguments
+            kind: arguments
+            all:
+              - has:
+                  any:
+                    - kind: string_literal
+                    - kind: raw_string_literal
+                  not:
+                    regex: '(?:^|[^\\])(?:\\\\)*\\r'
+              - not:
+                  has:
+                    not:
+                      any:
+                        - kind: string_literal
+                        - kind: raw_string_literal
+                        - kind: line_comment
+                        - kind: block_comment
+                        - regex: '^[\(\),]$'
+rule:
+  any:
+    - all:
+        - kind: string_literal
+        - regex: '(?s)(?:^|[^\\])(?:\\\\)*\\n.+"$'
+        - not:
+            regex: '(?:^|[^\\])(?:\\\\)*\\r'
+    - all:
+        - matches: newline-push-stmt
+        - follows:
+            stopBy: neighbor
+            any:
+              - matches: newline-push-stmt
+              - matches: literal-nl-push-stmt
+    - all:
+        - matches: literal-push-str-stmt
+        - follows:
+            stopBy: neighbor
+            matches: literal-nl-push-stmt
+    - all:
+        - kind: call_expression
+        - has:
+            field: function
+            kind: field_expression
+            all:
+              - has:
+                  field: value
+                  kind: string_literal
+                  regex: '^"\\n"$'
+              - has:
+                  field: field
+                  kind: field_identifier
+                  regex: '^repeat$'
+        - has:
+            field: arguments
+            kind: arguments
+            all:
+              - has:
+                  kind: integer_literal
+              - not:
+                  has:
+                    not:
+                      any:
+                        - kind: integer_literal
+                        - regex: '^[\(\),]$'

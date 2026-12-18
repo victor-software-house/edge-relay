@@ -1,0 +1,86 @@
+[task_templates."rust:nextest"]
+usage = '''
+flag "--shard <shard>" env="SHARD" help="Shard slice as i/N (1-based)"
+flag "--filterset <expr>" env="TEST_FILTERSET" help="Nextest filterset to intersect"
+'''
+env = { NEXTEST_NO_TESTS = "pass" }
+file = ".config/mise/scripts/rust/nextest.sh"
+
+[tasks."check:toolchain"]
+description = "mise.toml, rust-toolchain.toml, and rust-version pin the same stable"
+shell = "bash -o pipefail -c"
+file = ".config/mise/scripts/rust/check-toolchain.sh"
+
+[tasks.format]
+description = "rustfmt check, on RUSTFMT_TOOLCHAIN when set"
+run = "cargo ${RUSTFMT_TOOLCHAIN:-} fmt --all -- --check"
+
+[tasks.lint]
+description = "clippy -D warnings, pattern rules, and source structure limits"
+depends = ["lint:patterns", "check:structure"]
+run = "cargo clippy --locked --workspace --all-targets --all-features -- -D warnings"
+
+[tasks."lint:patterns"]
+description = "Rust ast-grep practice rules under .ast-grep/rules/"
+tools = { "aqua:ast-grep/ast-grep" = "0.51.3" }
+file = ".config/mise/scripts/rust/patterns.sh"
+
+[tasks."check:structure"]
+description = "Rust source file size limits against structure-baseline.toml"
+tools = { "aqua:ast-grep/ast-grep" = "0.51.3", python = "3.15.2" }
+file = ".config/mise/scripts/rust/check-structure.py"
+
+[tasks.test]
+description = "Unit and integration tests"
+run = "cargo test --locked --workspace --all-features --tests --no-fail-fast"
+timeout = "30m"
+
+[tasks."test:doc"]
+description = "Doc-tests"
+run = "cargo test --locked --workspace --doc --all-features --no-fail-fast"
+env = { CARGO_TARGET_DIR = "target/doctest" }
+timeout = "30m"
+
+[tasks.deny]
+description = "License, ban, and source policy (offline)"
+run = "cargo deny --locked check licenses bans sources"
+
+[tasks."deny:advisories"]
+description = "RustSec advisories and yanked crates (network)"
+run = "cargo deny --locked check advisories"
+
+[tasks.deps]
+description = "Unused crate analysis"
+run = [
+  "cargo metadata --locked --format-version 1 > /dev/null",
+  "cargo-machete --with-metadata --skip-patterns 'fixtures'",
+]
+
+[tasks."update:own"]
+description = "Update owned crates past the publish-age cooldown (network)"
+tools = { nushell = "0.117.0" }
+file = ".config/mise/scripts/rust/update-own.nu"
+
+[tasks."check:versions"]
+description = "Manifest versions match the default branch outside a Version PR"
+tools = { "packslip:victor-software-house/verctl" = "0.10.0-rc.13" }
+file = ".config/mise/scripts/rust/check-versions.sh"
+
+[tasks."check:registry"]
+description = "Registry state and the release gate (network)"
+tools = { "packslip:victor-software-house/verctl" = "0.10.0-rc.13" }
+file = ".config/mise/scripts/rust/check-registry.sh"
+
+[tasks.semver]
+description = "Public API changes against the last release (network)"
+tools = { "packslip:victor-software-house/verctl" = "0.10.0-rc.13" }
+file = ".config/mise/scripts/rust/semver.sh"
+
+[tasks.doc]
+description = "rustdoc on nightly with --cfg docsrs and every feature"
+run = "cargo +${RUST_NIGHTLY} doc --no-deps --workspace --all-features --locked"
+env = { RUSTDOCFLAGS = "--cfg docsrs -D warnings", CARGO_TARGET_DIR = "target/rustdoc" }
+
+[tasks."check:docs"]
+description = "docs.rs metadata, feature labels, and error docs"
+file = ".config/mise/scripts/rust/check-docs.sh"

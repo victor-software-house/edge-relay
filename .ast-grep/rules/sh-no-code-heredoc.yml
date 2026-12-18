@@ -1,0 +1,30 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/ast-grep/ast-grep/main/schemas/bash_rule.json
+id: sh-no-code-heredoc
+language: Bash
+severity: error
+message: Embedded source code heredoc inside a shell script
+note: >-
+  Move embedded scripts or source files out of shell heredocs into dedicated
+  files in their native language so editors, linters, and formatters check
+  them directly.
+rule:
+  kind: redirected_statement
+  all:
+    - has:
+        kind: heredoc_redirect
+    - any:
+        - has:
+            field: body
+            kind: command
+            has:
+              field: name
+              kind: command_name
+              regex: '^(python(3(\.[0-9]+)?)?|node|bun|perl|ruby|(g|m|n)?awk|bash|sh)$'
+        - has:
+            stopBy: end
+            kind: file_redirect
+            has:
+              field: destination
+              any:
+                - regex: '\.(py|java|rs|go|ts|tsx|js|jsx|mjs|cjs)["'']?$'
+                - regex: '\.(sh|bash|nix|rb|pl|awk|sql|c|cc|cpp|h|hpp|swift)["'']?$'

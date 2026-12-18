@@ -1,0 +1,83 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/ast-grep/ast-grep/main/schemas/rust_rule.json
+id: if-else-enum-chain
+language: rust
+severity: error
+message: Replace if/else-if chain over enum variants with a match expression
+note: >-
+  Rewrite `if x == Enum::A { ... } else if x == Enum::B { ... }` as
+  `match x { Enum::A => ..., Enum::B => ..., ... }`. `match` lowers dense
+  discriminants to a jump table or bitmask and enforces exhaustiveness via
+  `clippy::wildcard_enum_match_arm`. For large enums, use a reasoned
+  `#[expect(clippy::wildcard_enum_match_arm, reason = "...")]` on the match.
+ignores:
+  - "tests/fixtures/**"
+  - "crates/*/tests/fixtures/**"
+rule:
+  all:
+    - kind: if_expression
+    - not:
+        inside:
+          kind: else_clause
+          stopBy: neighbor
+    - any:
+        - all:
+            - has:
+                field: condition
+                any:
+                  - pattern: '$X == $E::$V'
+                  - pattern: 'matches!($X, $E::$V | $$$)'
+                  - pattern: 'matches!($X, $E::$V)'
+            - has:
+                field: alternative
+                kind: else_clause
+                has:
+                  kind: if_expression
+                  stopBy: neighbor
+                  has:
+                    field: condition
+                    any:
+                      - pattern: '$X == $E2::$V2'
+                      - pattern: 'matches!($X, $E2::$V2 | $$$)'
+                      - pattern: 'matches!($X, $E2::$V2)'
+        - all:
+            - has:
+                field: condition
+                kind: let_condition
+                any:
+                  - pattern:
+                      context: 'if let $E::$V = $X {}'
+                      selector: let_condition
+                  - pattern:
+                      context: 'if let $E::$V($$$P1) = $X {}'
+                      selector: let_condition
+            - has:
+                field: alternative
+                kind: else_clause
+                has:
+                  kind: if_expression
+                  stopBy: neighbor
+                  has:
+                    field: condition
+                    kind: let_condition
+                    any:
+                      - pattern:
+                          context: 'if let $E2::$V2 = $X {}'
+                          selector: let_condition
+                      - pattern:
+                          context: 'if let $E2::$V2($$$P2) = $X {}'
+                          selector: let_condition
+constraints:
+  E:
+    regex: '^[A-Z]'
+  E2:
+    regex: '^[A-Z]'
+  V:
+    all:
+      - regex: '^[A-Z]'
+      - not:
+          regex: '^[A-Z0-9_]{2,}$'
+  V2:
+    all:
+      - regex: '^[A-Z]'
+      - not:
+          regex: '^[A-Z0-9_]{2,}$'

@@ -1,0 +1,59 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/ast-grep/ast-grep/main/schemas/rust_rule.json
+id: no-bare-multiline-string
+language: rust
+severity: error
+message: Multiline Rust string must be indented inside indoc!/dedent! or live in a fixture file
+note: >-
+  Move multi-line configs, scripts, and test inputs into real fixture files
+  under tests/fixtures/ or src/assets/, or indent short inline text inside
+  indoc!, formatdoc!, writedoc!, printdoc!, eprintdoc!, concatdoc!, or dedent!.
+  Flush-left column-0 lines inside those macros are also rejected. Insta
+  @r#"..."# inline snapshots and `\` line continuations are allowed.
+ignores:
+  - "tests/fixtures/**"
+  - "crates/*/tests/fixtures/**"
+rule:
+  all:
+    - any:
+        - all:
+            - kind: raw_string_literal
+            - regex: '(?s)\r?\n'
+        - all:
+            - kind: string_literal
+            - regex: '(?s)(?:^|[^\\\r])(?:\\\\)*\r?\n'
+    - not:
+        all:
+          - follows:
+              regex: '^@$'
+              stopBy: neighbor
+          - inside:
+              kind: macro_invocation
+              stopBy: end
+              has:
+                field: macro
+                regex: 'assert_.*snapshot$'
+    - any:
+        - not:
+            any:
+              - inside:
+                  kind: token_tree
+                  stopBy: neighbor
+                  inside:
+                    kind: macro_invocation
+                    stopBy: neighbor
+                    has:
+                      field: macro
+                      regex: '(?:^|::)(?:(?:format|write|e?print|concat|in)doc|dedent)$'
+              - inside:
+                  kind: token_tree
+                  stopBy: neighbor
+                  follows:
+                    regex: '^!$'
+                    stopBy: neighbor
+                    follows:
+                      kind: identifier
+                      regex: '^(?:(?:format|write|e?print|concat|in)doc|dedent)$'
+                      stopBy: neighbor
+        - regex: '\r?\n[^\s"]'
+        - regex: '(?s)\r?\n"[^\n]*\r?\n'
+        - regex: '\r?\n"[^#\s][^\n]*"#*$'

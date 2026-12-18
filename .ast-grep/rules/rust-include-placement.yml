@@ -1,0 +1,31 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/ast-grep/ast-grep/main/schemas/rust_rule.json
+id: include-placement
+language: rust
+severity: error
+message: File embed macro used outside an asset module or test code
+note: >-
+  Move static embeds into an asset module (src/assets.rs by default) as named
+  consts, such as `pub(crate) const NAME: &str = include_str!("assets/x");`,
+  and read them from there. OUT_DIR generated code and test fixtures stay.
+ignores:
+  - "**/src/assets.rs"
+  - "**/tests.rs"
+  - "**/tests/**"
+  - "**/benches/**"
+  - "**/examples/**"
+  - "tests/fixtures/**"
+  - "crates/*/tests/fixtures/**"
+rule:
+  all:
+    - kind: macro_invocation
+    - has:
+        field: macro
+        regex: '^(?:(?:core|std)::)?include(?:_str|_bytes)?$'
+    - not:
+        has:
+          kind: token_tree
+          regex: |
+            (?x)^\(\s*(?:(?:core|std)::)?concat!\s*\(\s*
+            (?:(?:core|std)::)?env!\s*\(\s*"OUT_DIR"\s*\)
+    - not:
+        matches: rust-in-test-code

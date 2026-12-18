@@ -1,0 +1,6 @@
+# Tracked Rust source files and directories over limits at adoption.
+# Entries may only shrink and must be removed once within limits.
+# Regenerate once at adoption with
+# `mise run check:structure -- --write-baseline`.
+
+[files]

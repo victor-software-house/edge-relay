@@ -1,0 +1,39 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/ast-grep/ast-grep/main/schemas/rust_rule.json
+id: inline-test-module
+language: rust
+severity: error
+message: "Inline #[cfg(test)] module exceeds 40 lines"
+note: >-
+  Move the test module body into its own file (for example foo/tests.rs) and
+  replace the inline block with #[cfg(test)] mod tests;.
+ignores:
+  - "tests/fixtures/**"
+  - "crates/*/tests/fixtures/**"
+rule:
+  all:
+    - kind: mod_item
+    - has:
+        field: name
+        pattern: $MOD_NAME
+    - has:
+        field: body
+        kind: declaration_list
+    - follows:
+        all:
+          - kind: attribute_item
+          - regex: |
+              (?x)^\#\[cfg\((?:(?:[^]"]|"[^"]*")*[(,\s])?
+              test(?:[,\s)](?:[^]"]|"[^"]*")*)?\)\]$
+          - not:
+              regex: '\bnot\s*\((?:(?:[^)"]|"[^"]*")*[(,\s])?test[),\s]'
+        stopBy:
+          not:
+            any:
+              - kind: attribute_item
+              - kind: line_comment
+              - kind: block_comment
+    - regex: '(?s)(?:[^\n]*\n){40,}'
+labels:
+  MOD_NAME:
+    style: primary
+    message: move this inline test module into a dedicated test file

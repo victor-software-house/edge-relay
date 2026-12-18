@@ -1,0 +1,48 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/ast-grep/ast-grep/main/schemas/rust_rule.json
+id: rust-in-test-code
+language: rust
+utils:
+  cfg-test-attr:
+    all:
+      - kind: attribute_item
+      - regex: |
+          (?x)^\#\[cfg\((?:(?:[^]"]|"[^"]*")*[(,\s])?
+          (?:test|doctest)(?:[,\s)](?:[^]"]|"[^"]*")*)?\)\]$
+      - not:
+          regex: '\bnot\s*\((?:(?:[^)"]|"[^"]*")*[(,\s])?(?:test|doctest)[),\s]'
+  attr-stop:
+    not:
+      any:
+        - kind: attribute_item
+        - kind: line_comment
+        - kind: block_comment
+rule:
+  any:
+    - inside:
+        kind: source_file
+        stopBy: end
+        has:
+          all:
+            - kind: inner_attribute_item
+            - regex: |
+                (?x)^\#!\[cfg\((?:(?:[^]"]|"[^"]*")*[(,\s])?
+                (?:test|doctest)(?:[,\s)](?:[^]"]|"[^"]*")*)?\)\]$
+            - not:
+                regex: '\bnot\s*\((?:(?:[^)"]|"[^"]*")*[(,\s])?(?:test|doctest)[),\s]'
+    - follows:
+        matches: cfg-test-attr
+        stopBy:
+          matches: attr-stop
+    - inside:
+        stopBy: end
+        follows:
+          matches: cfg-test-attr
+          stopBy:
+            matches: attr-stop
+    - inside:
+        stopBy: end
+        kind: attribute_item
+        precedes:
+          matches: cfg-test-attr
+          stopBy:
+            matches: attr-stop

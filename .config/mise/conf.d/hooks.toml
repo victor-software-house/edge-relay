@@ -1,0 +1,30 @@
+[tasks.commit-msg]
+description = "Lint a commit message file with committed"
+run = "committed --commit-file"
+
+[tasks.commits]
+description = "Lint one commit or range with committed"
+run = "committed"
+
+[tasks."hooks:secrets:staged"]
+description = "Scan the staged diff for credentials"
+run = "gitleaks git --staged --redact --no-banner"
+
+[tasks."hooks:secrets:history"]
+description = "Scan git history for credentials"
+run = "gitleaks git --redact --no-banner"
+
+[tasks."hooks:head"]
+description = "Fail a push of commits the checkout does not contain"
+raw = true
+file = ".config/mise/scripts/hooks/head.sh"
+
+[tasks."hooks:lockfile"]
+description = "Fail when a mise lockfile no longer matches its config"
+raw = true
+file = ".config/mise/scripts/hooks/lockfile.sh"
+
+[tasks."hooks:pushed"]
+description = "Lint messages and scan credentials for pushed commits"
+raw = true
+file = ".config/mise/scripts/hooks/pushed.sh"

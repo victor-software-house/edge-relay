@@ -1,0 +1,68 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/ast-grep/ast-grep/main/schemas/rust_rule.json
+id: rust-no-raw-manifest-dir-in-tests
+language: rust
+severity: error
+message: Test resolves CARGO_MANIFEST_DIR by hand instead of using declarative fixture helpers
+note: >-
+  Load committed real-extension fixtures via ctl-fixture (fixtures! / fixture!)
+  or rstest #[files("tests/fixtures/...")] instead of hand-building paths with
+  env!("CARGO_MANIFEST_DIR").
+ignores:
+  - "**/test_support/**"
+  - "**/*-test-support/**"
+  - "**/tests/it/common.rs"
+  - "**/tests/it/common/**"
+  - "**/fixture.rs"
+  - "**/ctl-fixture/**"
+  - "tests/fixtures/**"
+  - "crates/*/tests/fixtures/**"
+utils:
+  test-fn-attr:
+    all:
+      - kind: attribute_item
+      - regex: '^\#\[(?:[A-Za-z0-9_]+::)*(?:test|test_case|rstest)\b'
+  doctest-attr:
+    all:
+      - kind: attribute_item
+      - regex: '^\#\[cfg\(\s*doctest\s*\)\]$'
+  attr-stop:
+    not:
+      any:
+        - kind: attribute_item
+        - kind: line_comment
+        - kind: block_comment
+  in-doctest-item:
+    inside:
+      stopBy: end
+      any:
+        - follows:
+            matches: doctest-attr
+            stopBy:
+              matches: attr-stop
+        - precedes:
+            matches: doctest-attr
+            stopBy:
+              matches: attr-stop
+  in-any-test:
+    any:
+      - matches: rust-in-test-code
+      - inside:
+          stopBy: end
+          all:
+            - kind: function_item
+            - follows:
+                matches: test-fn-attr
+                stopBy:
+                  matches: attr-stop
+rule:
+  all:
+    - matches: in-any-test
+    - not:
+        matches: in-doctest-item
+    - kind: macro_invocation
+    - has:
+        field: macro
+        regex: '^(?:(?:core|std)::)?env$'
+    - has:
+        kind: token_tree
+        regex: '(?s)^[\(\[\{]\s*r?#*"CARGO_MANIFEST_DIR"#*(?:\s*,.*)?[\)\]\}]$'

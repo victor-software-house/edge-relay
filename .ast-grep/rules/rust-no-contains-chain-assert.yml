@@ -1,0 +1,99 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/ast-grep/ast-grep/main/schemas/rust_rule.json
+id: rust-no-contains-chain-assert
+language: rust
+severity: error
+message: Test chains multiple assert!(...contains(...)) checks instead of an insta snapshot or typed assertion
+note: >-
+  Drop substring pattern matching on rendered output, notices, and errors;
+  snapshot the displayed text with insta::assert_snapshot! (inline up to 10
+  lines, file snapshot over 10 lines) or assert_eq! on structured output.
+  Never work around this rule by combining .contains(...) calls with &&.
+  Regenerate snapshots manually and review every diff before committing.
+ignores:
+  - "**/test_support/**"
+  - "**/*-test-support/**"
+  - "**/tests/it/common.rs"
+  - "**/tests/it/common/**"
+  - "**/fixture.rs"
+  - "**/ctl-fixture/**"
+  - "tests/fixtures/**"
+  - "crates/*/tests/fixtures/**"
+utils:
+  test-fn-attr:
+    all:
+      - kind: attribute_item
+      - regex: '^\#\[(?:[A-Za-z0-9_]+::)*(?:test|rstest)(?:\s*\([^)]*\))?\]$'
+  attr-stop:
+    not:
+      any:
+        - kind: attribute_item
+        - kind: line_comment
+        - kind: block_comment
+  ansi-only-contains-assert:
+    all:
+      - kind: macro_invocation
+      - has:
+          field: macro
+          regex: '^(?:(?:core|std)::)?assert$'
+      - has:
+          kind: token_tree
+          regex: |
+            (?x)^\(\s*
+            (?:!\s*[A-Za-z0-9_.\[\]]+(?:\(\))?\.\s*contains\s*\(\s*
+              (?:'\\(?:x1b|u\{1b\})'|&0x1b\b|ESC\b)\s*\)\s*(?:&&|\|\|)\s*)*
+            !\s*[A-Za-z0-9_.\[\]]+(?:\(\))?\.\s*contains\s*\(\s*
+              (?:'\\(?:x1b|u\{1b\})'|&0x1b\b|ESC\b)\s*\)
+            \s*(?:,[\s\S]*)?\)$
+  contains-assert-macro:
+    all:
+      - kind: macro_invocation
+      - has:
+          field: macro
+          regex: '^(?:(?:core|std)::)?assert$'
+      - has:
+          kind: token_tree
+          regex: '\.\s*contains\s*\('
+      - not:
+          matches: ansi-only-contains-assert
+  compound-contains-assert-macro:
+    all:
+      - kind: macro_invocation
+      - has:
+          field: macro
+          regex: '^(?:(?:core|std)::)?assert$'
+      - has:
+          kind: token_tree
+          regex: '\.\s*contains\s*\([\s\S]*\.\s*contains\s*\('
+      - not:
+          matches: ansi-only-contains-assert
+  contains-assert-stmt:
+    any:
+      - matches: contains-assert-macro
+      - all:
+          - kind: expression_statement
+          - has:
+              matches: contains-assert-macro
+              stopBy: neighbor
+rule:
+  all:
+    - kind: function_item
+    - any:
+        - matches: rust-in-test-code
+        - follows:
+            matches: test-fn-attr
+            stopBy:
+              matches: attr-stop
+    - has:
+        field: body
+        kind: block
+        any:
+          - has:
+              matches: compound-contains-assert-macro
+              stopBy: end
+          - has:
+              all:
+                - matches: contains-assert-stmt
+                - follows:
+                    matches: contains-assert-stmt
+                    stopBy: end
+              stopBy: end

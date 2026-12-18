@@ -1,0 +1,28 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/ast-grep/ast-grep/main/schemas/bash_rule.json
+id: sh-no-adhoc-codesign
+language: Bash
+severity: error
+message: Ad-hoc codesign identity '-' is forbidden; use Developer ID signing
+note: >-
+  Sign macOS binaries and bundles with a Developer ID Application identity and
+  --options runtime instead of ad-hoc signing (-s -, -s-, -fs -, --sign -).
+rule:
+  kind: command
+  all:
+    - has:
+        field: name
+        pattern: $CMD
+        kind: command_name
+        regex: '^(.*/)?codesign$'
+    - any:
+        - has:
+            regex: '^(-[A-Za-z]*s|--sign=)["'']?-["'']?$'
+        - has:
+            regex: '^["'']?-["'']?$'
+            follows:
+              regex: '^(-[A-Za-z]*s|--sign)$'
+              stopBy: neighbor
+labels:
+  CMD:
+    style: primary
+    message: replace ad-hoc '-' with a Developer ID signing identity

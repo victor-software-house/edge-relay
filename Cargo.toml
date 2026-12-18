@@ -1,0 +1,141 @@
+[package]
+name = "edge-relay"
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.100.0"
+license = "MIT"
+repository = "https://github.com/victor-software-house/edge-relay"
+description = "Transparent local mTLS relay for GitHub Actions jobs talking to edge"
+publish = false
+
+[lints.rust]
+# deny instead of forbid, because forbid refuses the item-level
+# #[expect(unsafe_code, reason = "...")] that a justified exception carries.
+unsafe_code = "deny"
+# Each unsafe operation inside an unsafe fn sits in its own unsafe block.
+unsafe_op_in_unsafe_fn = "deny"
+missing_docs = "deny"
+missing_debug_implementations = "deny"
+unreachable_pub = "deny"
+rust_2018_idioms = { level = "deny", priority = -1 }
+ambiguous_negative_literals = "deny"
+redundant_imports = "deny"
+redundant_lifetimes = "deny"
+trivial_numeric_casts = "deny"
+unused_import_braces = "deny"
+unused_lifetimes = "deny"
+unused_qualifications = "deny"
+
+[lints.rustdoc]
+broken_intra_doc_links = "deny"
+private_intra_doc_links = "deny"
+invalid_html_tags = "deny"
+invalid_codeblock_attributes = "deny"
+# Allowed by default, so a -D warnings rustdoc build never fires it.
+# An unbalanced backtick renders the rest of the paragraph as code.
+unescaped_backticks = "deny"
+# New in Rust 1.100 and warn by default: an unescaped `|` in a table row drops
+# cells.
+invalid_markdown_table = "deny"
+
+[lints.cargo]
+# Cargo's own lints are new in Rust 1.100, and Clippy's -D warnings does not
+# reach them. Each group is denied here. Correctness is deny already.
+# unused_dependencies (style) checks [dependencies] and [build-dependencies]
+# from what the compiler used. cargo-machete in `deps` still covers
+# [dev-dependencies].
+style = { level = "deny", priority = -1 }
+suspicious = { level = "deny", priority = -1 }
+pedantic = { level = "deny", priority = -1 }
+
+[lints.clippy]
+all = { level = "deny", priority = -1 }
+pedantic = { level = "deny", priority = -1 }
+cargo = { level = "deny", priority = -1 }
+dbg_macro = "deny"
+todo = "deny"
+unimplemented = "deny"
+unwrap_used = "deny"
+expect_used = "deny"
+
+panic = "deny"
+disallowed_macros = "deny"
+wildcard_enum_match_arm = "deny"
+match_wildcard_for_single_variants = "deny"
+# Destructure structs without `..` over accessible fields so adding a field
+# fails compilation at every mapping boundary.
+rest_pattern_accessible_field = "deny"
+unnecessary_rest_pattern = "deny"
+allow_attributes = "deny"
+allow_attributes_without_reason = "deny"
+# A function that returns Result reports failure through it instead of a panic.
+panic_in_result_fn = "deny"
+# Every assertion outside tests states why the invariant holds.
+missing_assert_message = "deny"
+assertions_on_result_states = "deny"
+unused_result_ok = "deny"
+empty_drop = "deny"
+renamed_function_params = "deny"
+# Use bool::then or bool::then_some instead of `if cond { Some(x) } else { None }`.
+if_then_some_else_none = "deny"
+# Use Option::map_or or map_or_else instead of if let / else.
+option_if_let_else = "deny"
+# Pull shared statements out of if/else and match arms.
+branches_sharing_code = "deny"
+# Use Self inside impl blocks instead of repeating the concrete type name.
+use_self = "deny"
+# Fallible conversions belong in TryFrom, never panicking From impls.
+fallible_impl_from = "deny"
+# Catch clones whose source is unused and collections built only to iterate or count.
+redundant_clone = "deny"
+needless_collect = "deny"
+# map_err(|_| ...) drops the cause; wrap it as a source instead. A site whose
+# error has no cause to keep adds #[expect(clippy::map_err_ignore, reason = "...")].
+map_err_ignore = "deny"
+# `format!` or `push_str` instead of `+` on a String.
+string_add = "deny"
+# From and TryFrom instead of as, which can truncate or wrap without a warning.
+# A site that truly needs as adds #[expect(clippy::as_conversions, reason = "...")].
+as_conversions = "deny"
+# Rc<str> and Rc<[T]> instead of Rc<String> or Rc<Vec<T>>.
+rc_buffer = "deny"
+# Rc::clone(&x), so a cheap pointer clone reads apart from a deep copy.
+clone_on_ref_ptr = "deny"
+# Every unsafe block has a `// SAFETY:` comment and one unsafe call.
+# Safe code has no stale safety notes.
+undocumented_unsafe_blocks = "deny"
+multiple_unsafe_ops_per_block = "deny"
+unnecessary_safety_comment = "deny"
+unnecessary_safety_doc = "deny"
+# foo.rs beside foo/, never foo/mod.rs. The Rust Book calls foo.rs the
+# idiomatic path and mod.rs the older style (ch07-05, "Alternate File Paths").
+# Many files named mod.rs blur together in an editor.
+mod_module_files = "deny"
+# An item from another module comes in through `use`, and the code names it
+# by its last segment, or a function by its module: `fs::read`, never
+# `std::fs::read` inline. The default limit is two segments.
+absolute_paths = "deny"
+# Duplicate versions come from transitive dependencies the crate does not
+# control; cargo-deny fails on them (`bans.multiple-versions`).
+multiple_crate_versions = "allow"
+
+# Compile insta and its diff engine with optimizations in debug tests so
+# snapshot diffs stay fast. Cargo ignores dependency profiles for consumers.
+[profile.dev.package.insta]
+opt-level = 3
+
+[profile.dev.package.similar]
+opt-level = 3
+
+# The smallest binary that keeps its speed. Against opt-level 3 with thin
+# link-time optimization (LTO), a ctl CLI came out 35% smaller and 4% slower.
+#
+# opt-level "z" takes another 25% off but runs a ledger parse 51% slower. A
+# repository whose run time does not matter sets it here. Cargo ignores the
+# profiles of a dependency, so a library's consumers see none of this.
+[profile.release]
+opt-level = "s"
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = "symbols"

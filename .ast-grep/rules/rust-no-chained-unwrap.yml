@@ -1,0 +1,42 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/ast-grep/ast-grep/main/schemas/rust_rule.json
+id: no-chained-unwrap
+language: rust
+severity: error
+message: Chained .unwrap().unwrap() hides which layer failed
+note: >-
+  Propagate nested Result values with `??` from a fallible test, wrap a
+  background task in a test handle with an async stop method, or name both
+  failure layers with `.expect("outer").expect("inner")`.
+ignores:
+  - "tests/fixtures/**"
+  - "crates/*/tests/fixtures/**"
+rule:
+  all:
+    - kind: call_expression
+    - has:
+        field: arguments
+        kind: arguments
+        regex: '^\(\s*\)$'
+    - has:
+        field: function
+        kind: field_expression
+        all:
+          - has:
+              field: field
+              kind: field_identifier
+              regex: '^unwrap$'
+          - has:
+              field: value
+              kind: call_expression
+              all:
+                - has:
+                    field: arguments
+                    kind: arguments
+                    regex: '^\(\s*\)$'
+                - has:
+                    field: function
+                    kind: field_expression
+                    has:
+                      field: field
+                      kind: field_identifier
+                      regex: '^unwrap$'
