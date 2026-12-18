@@ -25,6 +25,12 @@ url = "https://github.com/victor-software-house/mr-boxington/releases/download/v
 signer = "sigstore-oidc:https://github.com/victor-software-house/verctl/.github/workflows/release.yml"
 repository_ids = { repository = "1490506030" }
 
+[tools.mr-boxington."platforms.windows-x64"]
+checksum = "sha256:d859eda82e74efda6af6b164b46c1c28704e7362aa35ada5ba9490c7c128ef4c"
+url = "https://github.com/victor-software-house/mr-boxington/releases/download/v2.2.1-vsh.1/mbx-x86_64-pc-windows-msvc.zip"
+signer = "sigstore-oidc:https://github.com/victor-software-house/verctl/.github/workflows/release.yml"
+repository_ids = { repository = "1490506030" }
+
 [[tools.rust]]
 version = "1.100.0"
 backend = "core:rust"

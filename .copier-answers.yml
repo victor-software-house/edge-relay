@@ -8,12 +8,16 @@ cargo_trusted_owners:
 ci_runner: github-hosted
 clippy_disallowed_methods: []
 clippy_disallowed_types: []
-crate_name: edge-relay
 default_branch: main
 deny_bans: []
 deny_ignore: []
-deny_licenses: []
-description: Transparent local mTLS relay for GitHub Actions jobs talking to edge
+deny_licenses:
+-   license: ISC
+    reason: aws-lc-rs, aws-lc-sys, rustls-webpki, and untrusted (rustls and rcgen)
+-   license: BSD-3-Clause
+    reason: aws-lc-sys and subtle (rustls)
+-   license: CDLA-Permissive-2.0
+    reason: webpki-roots (Mozilla root CAs for upstream TLS)
 feature_sets: []
 generated_paths: []
 github_owner: victor-software-house
@@ -50,6 +54,7 @@ platforms:
 - linux-x64
 - linux-arm64
 - macos-arm64
+- windows-x64
 project: rust-crate
 prose_fail_level: suggestion
 published: false
