@@ -1,7 +1,6 @@
 //! Small X.509 parser that reads cert serial numbers and expiry times.
 
 use std::fmt::Write as _;
-use std::mem;
 use std::str::{self, FromStr};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -150,7 +149,7 @@ fn read_length(input: &[u8], field: &'static str) -> Result<(usize, usize), Cert
         return Ok((usize::from(first), 1));
     }
     let count = usize::from(first & 0x7f);
-    if count == 0 || count > mem::size_of::<usize>() || input.len() <= count {
+    if count == 0 || count > size_of::<usize>() || input.len() <= count {
         return Err(CertificateParseError::MalformedDer { field });
     }
     let mut len = 0usize;

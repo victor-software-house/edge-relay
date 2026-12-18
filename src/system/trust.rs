@@ -193,30 +193,30 @@ async fn remove_system_ca(
     Ok(())
 }
 
-async fn run_checked_command(argv: &[&str]) -> Result<(), SystemSetupError> {
-    let Some((program, args)) = argv.split_first() else {
+async fn run_checked_command(command: &[&str]) -> Result<(), SystemSetupError> {
+    let Some((program, rest)) = command.split_first() else {
         return Ok(());
     };
     let mut cmd = Command::new(program);
-    cmd.args(args)
+    cmd.args(rest)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .kill_on_drop(true);
     let Ok(joined) = timeout(COMMAND_TIMEOUT, cmd.output()).await else {
         return Err(SystemSetupError::CommandFailed {
-            argv: argv.join(" "),
+            argv: command.join(" "),
             status: "timed out".to_owned(),
             stderr: "command exceeded deadline".to_owned(),
         });
     };
     let output = joined.map_err(|source| SystemSetupError::Spawn {
-        argv: argv.join(" "),
+        argv: command.join(" "),
         source,
     })?;
     if !output.status.success() {
         return Err(SystemSetupError::from_exit(
-            argv,
+            command,
             output.status,
             &output.stderr,
         ));

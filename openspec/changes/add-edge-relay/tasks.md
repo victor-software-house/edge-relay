@@ -13,5 +13,7 @@
 
 - [x] 2.1 Build Linux, macOS, and Windows trust and hosts adapters, `0600` state files, daemon lock and token control listener, and CLI (`start`, `stop`).
   Verify: CLI and lifecycle tests pass with zero OS file changes.
-- [ ] 2.2 Add `action.yml`, `action/main.mjs`, `action/post.mjs`, `.config/ver.toml`, `.config/packslip.toml`, `mise.release.toml`, `.github/workflows/release.yml`, and `.github/workflows/windows.yml`.
+- [ ] 2.2 Add `action.yml`, `action/main.mjs`, `action/post.mjs`, `.config/packslip.toml`, `mise.release.toml`, `.github/workflows/release.yml`, and `.github/workflows/windows.yml`.
   Verify: `lint:workflows`, `lint:workflow-policy`, `deny`, `openspec validate --all --strict`, Windows CI, and `verify / Verify` pass.
+- [ ] 2.3 Add `.config/ver.toml` in a follow-up PR once `.github/workflows/release.yml` lands on `main` (so `ver check registry` finds `release.yml`).
+  Verify: `verify / Release freeze` passes on the follow-up PR.

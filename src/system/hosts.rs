@@ -116,7 +116,9 @@ pub fn install_hosts_file(path: &Path, hosts: &[String]) -> Result<(), SystemSet
     })?;
     let updated = apply_hosts_entries(&current, hosts);
     write_hosts_file(path, &updated)?;
-    flush_dns_cache()
+    #[cfg(target_os = "windows")]
+    flush_dns_cache()?;
+    Ok(())
 }
 
 /// Reads `path`, strips all `# edge-relay` lines, and writes the restored file
@@ -137,7 +139,9 @@ pub fn restore_hosts_file(path: &Path) -> Result<(), SystemSetupError> {
     })?;
     let restored = remove_hosts_entries(&current);
     write_hosts_file(path, &restored)?;
-    flush_dns_cache()
+    #[cfg(target_os = "windows")]
+    flush_dns_cache()?;
+    Ok(())
 }
 
 fn write_hosts_file(path: &Path, content: &str) -> Result<(), SystemSetupError> {
@@ -187,14 +191,5 @@ fn flush_dns_cache() -> Result<(), SystemSetupError> {
             &output.stderr,
         ));
     }
-    Ok(())
-}
-
-#[cfg(not(target_os = "windows"))]
-#[expect(
-    clippy::unnecessary_wraps,
-    reason = "matches Windows flush_dns_cache Result signature"
-)]
-fn flush_dns_cache() -> Result<(), SystemSetupError> {
     Ok(())
 }

@@ -1,6 +1,7 @@
 //! Background daemon loop, lock file, signals, and stop socket.
 
 use std::fs::{self, File, OpenOptions};
+#[cfg(unix)]
 use std::future;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::path::Path;
