@@ -29,6 +29,7 @@ use crate::error::RelayError;
 use crate::net::http_client::default_root_store;
 use crate::net::oidc::OidcProvider;
 use crate::net::proxy::{BoundRelay, RelayServerConfig, RenewalSettings};
+use crate::system::hosts::LoopbackFamily;
 
 const READY_WAIT_TIMEOUT: Duration = Duration::from_secs(15);
 const READY_POLL_INTERVAL: Duration = Duration::from_millis(50);
@@ -75,6 +76,9 @@ pub async fn run_daemon(state_dir: &Path) -> Result<(), RelayError> {
     )
     .await?;
 
+    state.listen_port = bound.ipv4_addr().port();
+    state.write_atomic(state_dir)?;
+
     let (tx, rx) = watch::channel(false);
     spawn_signal_watcher(tx.clone());
     if let Some(ctrl_addr) = spawn_control_listener(state.control_token, tx).await {
@@ -85,7 +89,20 @@ pub async fn run_daemon(state_dir: &Path) -> Result<(), RelayError> {
         )?;
     }
 
-    write_private_file(&state_dir.join(READY_FILE_NAME), b"ready\n", 0o600)?;
+    let ready_marker = if bound.ipv6_addr().is_some() {
+        b"dual-stack\n".as_slice()
+    } else {
+        b"ipv4\n".as_slice()
+    };
+    let ready_tmp = state_dir.join("ready.tmp");
+    write_private_file(&ready_tmp, ready_marker, 0o600)?;
+    fs::rename(&ready_tmp, state_dir.join(READY_FILE_NAME)).map_err(|source| {
+        RelayError::StateIo {
+            action: "publish ready marker",
+            path: state_dir.join(READY_FILE_NAME),
+            source,
+        }
+    })?;
     info!("edge-relay listening on {}", bound.ipv4_addr());
     bound.serve(rx).await;
     drop(lock_file);
@@ -108,11 +125,17 @@ pub(crate) async fn wait_for_daemon_ready(
     child: &mut Child,
     ready_path: &Path,
     state_dir: &Path,
-) -> Result<(), RelayError> {
+) -> Result<LoopbackFamily, RelayError> {
     let deadline = Instant::now() + READY_WAIT_TIMEOUT;
     loop {
-        if ready_path.exists() {
-            return Ok(());
+        if let Ok(marker) = fs::read_to_string(ready_path)
+            && !marker.trim().is_empty()
+        {
+            return Ok(if marker.trim() == "dual-stack" {
+                LoopbackFamily::DualStack
+            } else {
+                LoopbackFamily::Ipv4Only
+            });
         }
         if let Some(status) = child.try_wait().map_err(|source| RelayError::StateIo {
             action: "poll relay daemon status",
@@ -173,8 +196,7 @@ async fn send_control_stop(addr: SocketAddr, control_token: &str) -> bool {
     true
 }
 
-#[cfg(unix)]
-fn terminate_fallback(pid: Option<u32>) {
+pub(crate) fn terminate_fallback(pid: Option<u32>) {
     if let Some(raw_pid) = pid
         && let Ok(signed) = i32::try_from(raw_pid)
         && let Some(target) = Pid::from_raw(signed)
@@ -184,7 +206,7 @@ fn terminate_fallback(pid: Option<u32>) {
 }
 
 #[cfg(windows)]
-fn terminate_fallback(pid: Option<u32>) {
+pub(crate) fn terminate_fallback(pid: Option<u32>) {
     use std::process::{Command, Stdio};
 
     if let Some(raw_pid) = pid {
@@ -198,7 +220,7 @@ fn terminate_fallback(pid: Option<u32>) {
 }
 
 #[cfg(not(any(unix, windows)))]
-fn terminate_fallback(_pid: Option<u32>) {}
+pub(crate) fn terminate_fallback(_pid: Option<u32>) {}
 
 fn acquire_instance_lock(state_dir: &Path) -> Result<File, RelayError> {
     let lock_path = state_dir.join(LOCK_FILE_NAME);

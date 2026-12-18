@@ -1,11 +1,10 @@
 //! Start logic for detached and foreground modes.
 
 use std::collections::BTreeMap;
-use std::env;
 use std::fmt::Write as _;
 use std::fs::{self, OpenOptions};
 use std::mem::DropGuard;
-use std::net::{IpAddr, Ipv6Addr, SocketAddr};
+use std::net::SocketAddr;
 #[cfg(unix)]
 use std::os::unix::process::CommandExt as _;
 #[cfg(windows)]
@@ -14,14 +13,14 @@ use std::path::{Path, PathBuf};
 use std::process::{self, Command, Stdio};
 use std::sync::Arc;
 use std::time::UNIX_EPOCH;
+use std::{env, thread};
 
 use aws_lc_rs::rand;
 use rustls::RootCertStore;
-use tokio::net::TcpListener;
 use tokio::runtime::Builder;
 use tokio::sync::watch;
 
-use crate::daemon::process::{wait_for_daemon_ready, write_pid_file};
+use crate::daemon::process::{terminate_fallback, wait_for_daemon_ready, write_pid_file};
 use crate::daemon::state::{
     CA_CERT_FILE_NAME, ClientIdentity, ClientIdentityStore, READY_FILE_NAME, RelayState,
     ensure_private_dir, write_private_file,
@@ -74,39 +73,43 @@ pub struct StartOptions {
 /// Returns an error if token exchange, lookup, trust setup, hosts update, or
 /// daemon start fails. Partial edits roll back on error.
 pub async fn start_daemonized(options: StartOptions) -> Result<RelayState, RelayError> {
-    let prepared = prepare_state(&options).await?;
+    let mut state = prepare_state(&options).await?;
     let ca_path = options.state_dir.join(CA_CERT_FILE_NAME);
-    let hosts_guard = DropGuard::new(options.hosts_path.clone(), |path| {
-        let _ = restore_hosts_file(&path);
-    });
     let trust_guard = DropGuard::new(
         (
             options.trust_mode.clone(),
             ca_path.clone(),
-            prepared.local_ca_thumbprint_sha1.clone(),
+            state.local_ca_thumbprint_sha1.clone(),
         ),
         |(mode, cert_path, thumbprint)| {
             rollback_trust_sync(&mode, &cert_path, &thumbprint);
         },
     );
+    install_ca(&options.trust_mode, &ca_path, &state.local_ca_cert_pem).await?;
 
-    let family = probe_loopback_family(options.listen_port).await;
-    install_system_side_effects(&options, &ca_path, &prepared.local_ca_cert_pem, family).await?;
-
-    let mut state = prepared;
     let ready_path = options.state_dir.join(READY_FILE_NAME);
     let _ = fs::remove_file(&ready_path);
 
     let mut child = spawn_daemon_child(&options.state_dir)?;
     let child_pid = child.id();
+    let child_guard = DropGuard::new(child_pid, |pid| {
+        terminate_fallback(Some(pid));
+    });
     state.pid = Some(child_pid);
     state.write_atomic(&options.state_dir)?;
     write_pid_file(&options.state_dir, options.pid_file.as_deref(), child_pid)?;
 
-    wait_for_daemon_ready(&mut child, &ready_path, &options.state_dir).await?;
+    let family = wait_for_daemon_ready(&mut child, &ready_path, &options.state_dir).await?;
+    let hosts_guard = DropGuard::new(options.hosts_path.clone(), |path| {
+        let _ = restore_hosts_file(&path);
+    });
+    install_hosts_file_for(&options.hosts_path, &options.hosts, family)?;
+
+    let final_state = RelayState::read_from(&options.state_dir).unwrap_or(state);
     let _ = DropGuard::dismiss(hosts_guard);
+    let _ = DropGuard::dismiss(child_guard);
     let _ = DropGuard::dismiss(trust_guard);
-    Ok(state)
+    Ok(final_state)
 }
 
 /// Runs `edge-relay start --foreground` in the current process until `shutdown`
@@ -162,10 +165,10 @@ pub async fn start_foreground(
     .await?;
 
     let ca_path = options.state_dir.join(CA_CERT_FILE_NAME);
-    let _hosts_guard = DropGuard::new(options.hosts_path.clone(), |path| {
+    let hosts_guard = DropGuard::new(options.hosts_path.clone(), |path| {
         let _ = restore_hosts_file(&path);
     });
-    let _trust_guard = DropGuard::new(
+    let trust_guard = DropGuard::new(
         (
             options.trust_mode.clone(),
             ca_path.clone(),
@@ -180,11 +183,22 @@ pub async fn start_foreground(
     } else {
         LoopbackFamily::Ipv4Only
     };
-    install_system_side_effects(&options, &ca_path, &state.local_ca_cert_pem, family).await?;
+    install_ca(&options.trust_mode, &ca_path, &state.local_ca_cert_pem).await?;
+    install_hosts_file_for(&options.hosts_path, &options.hosts, family)?;
 
     state.listen_port = bound.ipv4_addr().port();
     state.write_atomic(&options.state_dir)?;
     bound.serve(shutdown).await;
+
+    let _ = restore_hosts_file(&options.hosts_path);
+    let _ = remove_ca(
+        &options.trust_mode,
+        &ca_path,
+        &state.local_ca_thumbprint_sha1,
+    )
+    .await;
+    let _ = DropGuard::dismiss(hosts_guard);
+    let _ = DropGuard::dismiss(trust_guard);
     Ok(state)
 }
 
@@ -320,28 +334,6 @@ async fn prepare_state(options: &StartOptions) -> Result<RelayState, RelayError>
     Ok(state)
 }
 
-async fn install_system_side_effects(
-    options: &StartOptions,
-    ca_path: &Path,
-    ca_pem: &str,
-    family: LoopbackFamily,
-) -> Result<(), RelayError> {
-    install_ca(&options.trust_mode, ca_path, ca_pem).await?;
-    install_hosts_file_for(&options.hosts_path, &options.hosts, family)?;
-    Ok(())
-}
-
-async fn probe_loopback_family(port: u16) -> LoopbackFamily {
-    let addr = SocketAddr::new(IpAddr::V6(Ipv6Addr::LOCALHOST), port);
-    match TcpListener::bind(addr).await {
-        Ok(listener) => {
-            drop(listener);
-            LoopbackFamily::DualStack
-        }
-        Err(_) => LoopbackFamily::Ipv4Only,
-    }
-}
-
 fn generate_control_token() -> Result<String, RelayError> {
     let mut bytes = [0u8; 32];
     rand::fill(&mut bytes).map_err(|err| RelayError::Config {
@@ -355,7 +347,13 @@ fn generate_control_token() -> Result<String, RelayError> {
 }
 
 fn rollback_trust_sync(mode: &TrustMode, ca_path: &Path, thumbprint: &str) {
-    if let Ok(rt) = Builder::new_current_thread().enable_all().build() {
-        let _ = rt.block_on(remove_ca(mode, ca_path, thumbprint));
-    }
+    let mode_owned = mode.clone();
+    let path_owned = ca_path.to_path_buf();
+    let thumbprint_owned = thumbprint.to_owned();
+    let _ = thread::spawn(move || {
+        if let Ok(rt) = Builder::new_current_thread().enable_all().build() {
+            let _ = rt.block_on(remove_ca(&mode_owned, &path_owned, &thumbprint_owned));
+        }
+    })
+    .join();
 }

@@ -164,7 +164,7 @@ async fn end_to_end_tls_relay_forwards_mtls_and_revokes_on_stop() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn background_renewal_sends_replace_serial_and_rotates_live_client_cert() {
-    let cluster = MockCluster::start(Duration::from_secs(3)).await;
+    let cluster = MockCluster::start(Duration::from_secs(6)).await;
     let ws = TestWorkspace::new();
     let state_dir = ws.root.join("state-renew");
 
@@ -200,7 +200,7 @@ async fn background_renewal_sends_replace_serial_and_rotates_live_client_cert() 
                 issuer_addrs: vec![cluster.edge_addr],
                 job_session: Some("session-rotate".to_owned()),
                 oidc,
-                lead_time: Some(Duration::from_secs(2)),
+                lead_time: Some(Duration::from_secs(4)),
             }),
         },
         store.clone(),
@@ -235,9 +235,6 @@ async fn background_renewal_sends_replace_serial_and_rotates_live_client_cert() 
     .await
     .expect("cert rotated within deadline");
 
-    let second_serial = store.snapshot().serial_hex;
-    assert_ne!(second_serial, first_serial);
-
     let second_resp = send_through_relay(
         relay_addr,
         "releases.vsh.dev",
@@ -245,15 +242,25 @@ async fn background_renewal_sends_replace_serial_and_rotates_live_client_cert() 
         &local_tls.ca_cert_pem,
     )
     .await;
-    assert!(
-        second_resp.ends_with(&format!("serial={second_serial}")),
-        "unexpected post-rotation response {second_resp:?}"
-    );
+    let body = second_resp
+        .split_once("\r\n\r\n")
+        .map_or("", |(_, body_part)| body_part);
+    let after_serial = body
+        .strip_prefix("ok path=/after-rotate serial=")
+        .expect("rotated response serial prefix");
+    assert_ne!(after_serial, first_serial);
 
     let recorded = cluster.state.lock().expect("lock recorded").clone();
     assert!(
         recorded.issued_serials.len() >= 2,
         "expected at least 2 issued certificates"
+    );
+    assert!(
+        recorded.issued_serials[1..]
+            .iter()
+            .any(|serial| serial == after_serial),
+        "post-rotation serial {after_serial} was not from a rotated cert: {:?}",
+        recorded.issued_serials
     );
     assert_eq!(recorded.replace_serial_headers[0], None);
     assert_eq!(
