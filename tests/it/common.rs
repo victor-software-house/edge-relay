@@ -28,20 +28,22 @@ use tokio::net::TcpListener;
 use tokio::sync::watch;
 use tokio_rustls::TlsAcceptor;
 
+use crate::csr::{CsrPublicKey, parse_csr_pubkey};
+
 /// Temporary workspace for hermetic filesystem tests.
-pub struct TestWorkspace {
+pub(crate) struct TestWorkspace {
     _dir: TempDir,
-    pub root: PathBuf,
+    pub(crate) root: PathBuf,
 }
 
 impl TestWorkspace {
-    pub fn new() -> Self {
+    pub(crate) fn new() -> Self {
         let dir = TempDir::new().expect("create temp workspace");
         let root = dir.path().to_path_buf();
         Self { _dir: dir, root }
     }
 
-    pub fn write_file(&self, rel: &str, contents: &str) -> PathBuf {
+    pub(crate) fn write_file(&self, rel: &str, contents: &str) -> PathBuf {
         let path = self.root.join(rel);
         if let Some(parent) = path.parent() {
             fs::create_dir_all(parent).expect("create parent directory");
@@ -50,35 +52,35 @@ impl TestWorkspace {
         path
     }
 
-    pub fn read_file(&self, rel: &str) -> String {
+    pub(crate) fn read_file(&self, rel: &str) -> String {
         fs::read_to_string(self.root.join(rel)).expect("read test file")
     }
 }
 
 /// Recorded request metadata observed by the mock `edge` server.
 #[derive(Debug, Clone, Default)]
-pub struct RecordedEdgeState {
-    pub oidc_requests: usize,
-    pub issued_serials: Vec<String>,
-    pub replace_serial_headers: Vec<Option<String>>,
-    pub job_session_headers: Vec<Option<String>>,
-    pub revoked_serials: BTreeSet<String>,
-    pub proxied_calls: Vec<(String, String)>,
+pub(crate) struct RecordedEdgeState {
+    pub(crate) oidc_requests: usize,
+    pub(crate) issued_serials: Vec<String>,
+    pub(crate) replace_serial_headers: Vec<Option<String>>,
+    pub(crate) job_session_headers: Vec<Option<String>>,
+    pub(crate) revoked_serials: BTreeSet<String>,
+    pub(crate) proxied_calls: Vec<(String, String)>,
 }
 
 /// Running mock OIDC + mock `edge` HTTPS/mTLS server cluster on loopback.
-pub struct MockCluster {
-    pub oidc_url: String,
-    pub oidc_addr: SocketAddr,
-    pub edge_url: String,
-    pub edge_addr: SocketAddr,
-    pub server_roots: Arc<RootCertStore>,
-    pub state: Arc<Mutex<RecordedEdgeState>>,
+pub(crate) struct MockCluster {
+    pub(crate) oidc_url: String,
+    pub(crate) oidc_addr: SocketAddr,
+    pub(crate) edge_url: String,
+    pub(crate) edge_addr: SocketAddr,
+    pub(crate) server_roots: Arc<RootCertStore>,
+    pub(crate) state: Arc<Mutex<RecordedEdgeState>>,
     shutdown: watch::Sender<bool>,
 }
 
 impl MockCluster {
-    pub async fn start(cert_lifetime: Duration) -> Self {
+    pub(crate) async fn start(cert_lifetime: Duration) -> Self {
         let _ = aws_lc_rs::default_provider().install_default();
         let state = Arc::new(Mutex::new(RecordedEdgeState::default()));
         let (shutdown, rx) = watch::channel(false);
@@ -125,7 +127,7 @@ impl MockCluster {
         }
     }
 
-    pub fn oidc_provider(&self) -> OidcProvider {
+    pub(crate) fn oidc_provider(&self) -> OidcProvider {
         OidcProvider {
             request_url: self.oidc_url.clone(),
             request_token: "test-actions-bearer".to_owned(),
@@ -134,7 +136,7 @@ impl MockCluster {
         }
     }
 
-    pub fn upstreams(&self, hosts: &[&str]) -> BTreeMap<String, Vec<SocketAddr>> {
+    pub(crate) fn upstreams(&self, hosts: &[&str]) -> BTreeMap<String, Vec<SocketAddr>> {
         let mut map = BTreeMap::new();
         for host in hosts {
             map.insert((*host).to_owned(), vec![self.edge_addr]);
@@ -149,7 +151,7 @@ impl Drop for MockCluster {
     }
 }
 
-pub fn root_store_from_pem(ca_pem: &str) -> Arc<RootCertStore> {
+pub(crate) fn root_store_from_pem(ca_pem: &str) -> Arc<RootCertStore> {
     let mut store = RootCertStore::empty();
     for item in CertificateDer::pem_slice_iter(ca_pem.as_bytes()) {
         let cert = item.expect("valid test ca pem");
@@ -158,7 +160,7 @@ pub fn root_store_from_pem(ca_pem: &str) -> Arc<RootCertStore> {
     Arc::new(store)
 }
 
-pub fn make_server_pki(sans: &[&str]) -> (String, String, String) {
+pub(crate) fn make_server_pki(sans: &[&str]) -> (String, String, String) {
     let now = SystemTime::now();
     let ca_key = KeyPair::generate_for(&PKCS_ECDSA_P256_SHA256).expect("ca key");
     let mut ca_params = CertificateParams::default();
@@ -298,7 +300,7 @@ async fn handle_edge_request<S: AsyncWriteExt + Unpin>(
             write_http_resp(stream, 403, "text/plain", b"rejected").await;
             return;
         }
-        let csr_pubkey = crate::csr::parse_csr_pubkey(&req.body);
+        let csr_pubkey = parse_csr_pubkey(&req.body);
         let (pem, serial) = sign_client_cert(&csr_pubkey, ci_ca, cert_lifetime);
         {
             let mut guard = state.lock().expect("lock state");
@@ -354,7 +356,7 @@ async fn handle_edge_request<S: AsyncWriteExt + Unpin>(
 }
 
 fn sign_client_cert(
-    pubkey: &crate::csr::CsrPublicKey,
+    pubkey: &CsrPublicKey,
     ci_ca: &CertifiedIssuer<'static, KeyPair>,
     lifetime: Duration,
 ) -> (String, String) {
@@ -490,6 +492,6 @@ async fn write_http_resp<W: AsyncWriteExt + Unpin>(
 }
 
 /// Checks whether `path` is writable and exists, returning its content.
-pub fn file_exists(path: &Path) -> bool {
+pub(crate) fn file_exists(path: &Path) -> bool {
     path.exists()
 }

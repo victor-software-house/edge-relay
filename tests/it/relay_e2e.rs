@@ -16,6 +16,7 @@ use edge_relay::trust::TrustMode;
 use rustls::ClientConfig;
 use rustls::crypto::aws_lc_rs;
 use rustls::pki_types::ServerName;
+use rustls::version::TLS13;
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 use tokio::net::TcpStream;
 use tokio::sync::watch;
@@ -32,7 +33,7 @@ async fn send_through_relay(
 ) -> String {
     let roots = root_store_from_pem(ca_pem);
     let cfg = ClientConfig::builder_with_provider(Arc::new(aws_lc_rs::default_provider()))
-        .with_protocol_versions(&[&rustls::version::TLS13])
+        .with_protocol_versions(&[&TLS13])
         .expect("tls 1.3 client")
         .with_root_certificates(roots)
         .with_no_client_auth();

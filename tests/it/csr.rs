@@ -5,7 +5,7 @@ use rustls_pki_types::CertificateSigningRequestDer;
 use rustls_pki_types::pem::PemObject as _;
 
 /// Public key bytes read from a signing request for test certs.
-pub struct CsrPublicKey(Vec<u8>);
+pub(crate) struct CsrPublicKey(Vec<u8>);
 
 impl PublicKeyData for CsrPublicKey {
     fn der_bytes(&self) -> &[u8] {
@@ -18,7 +18,7 @@ impl PublicKeyData for CsrPublicKey {
 }
 
 /// Reads the public key bytes from a PEM signing request.
-pub fn parse_csr_pubkey(csr_pem: &[u8]) -> CsrPublicKey {
+pub(crate) fn parse_csr_pubkey(csr_pem: &[u8]) -> CsrPublicKey {
     let der = CertificateSigningRequestDer::from_pem_slice(csr_pem).expect("parse csr pem");
     let (_, outer_seq) = read_tlv(der.as_ref(), 0x30).expect("outer csr sequence");
     let (_, req_info) = read_tlv(outer_seq, 0x30).expect("certification request info");

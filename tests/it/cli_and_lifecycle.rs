@@ -41,7 +41,9 @@ fn cli_parses_start_flags_and_repeated_hosts() {
             assert_eq!(args.job_session.as_deref(), Some("run-42"));
             assert!(args.foreground, "expected foreground flag");
         }
-        other => panic!("unexpected command variant: {other:?}"),
+        other @ (Command::Stop(_) | Command::Daemon(_)) => {
+            panic!("unexpected command variant: {other:?}")
+        }
     }
 }
 
@@ -53,7 +55,9 @@ fn cli_parses_stop_flags() {
         Command::Stop(args) => {
             assert_eq!(args.state_dir, Some(PathBuf::from("/tmp/relay-state")));
         }
-        other => panic!("unexpected command variant: {other:?}"),
+        other @ (Command::Start(_) | Command::Daemon(_)) => {
+            panic!("unexpected command variant: {other:?}")
+        }
     }
 }
 
