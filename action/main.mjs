@@ -9,7 +9,8 @@ const PRESERVE_ENV = "ACTIONS_ID_TOKEN_REQUEST_URL,ACTIONS_ID_TOKEN_REQUEST_TOKE
 const METADATA_TIMEOUT_MS = 30_000;
 const DOWNLOAD_TIMEOUT_MS = 60_000;
 const EXTRACT_TIMEOUT_MS = 30_000;
-const STARTUP_TIMEOUT_MS = 60_000;
+// Keep above the tool's own timeouts so its cleanup runs first.
+const STARTUP_TIMEOUT_MS = 180_000;
 const STARTUP_TIMEOUT_SECONDS = String(Math.ceil(STARTUP_TIMEOUT_MS / 1000));
 
 function parseHosts(raw) {
@@ -138,10 +139,21 @@ function runWithOptionalSudo(binary, args) {
       { stdio: "inherit", timeout: STARTUP_TIMEOUT_MS + 5_000 },
     );
   } else {
-    execFileSync("sudo", ["-n", `--preserve-env=${PRESERVE_ENV}`, binary, ...args], {
-      stdio: "inherit",
-      timeout: STARTUP_TIMEOUT_MS,
-    });
+    // macOS has no GNU timeout; alarm stays set across exec as root.
+    execFileSync(
+      "sudo",
+      [
+        "-n",
+        `--preserve-env=${PRESERVE_ENV}`,
+        "/usr/bin/perl",
+        "-e",
+        "alarm shift @ARGV; exec { $ARGV[0] } @ARGV or die $!",
+        STARTUP_TIMEOUT_SECONDS,
+        binary,
+        ...args,
+      ],
+      { stdio: "inherit", timeout: STARTUP_TIMEOUT_MS + 5_000 },
+    );
   }
 }
 
