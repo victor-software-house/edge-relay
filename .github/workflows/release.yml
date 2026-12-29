@@ -18,7 +18,7 @@ jobs:
       pull-requests: write
       id-token: write
       attestations: write
-    uses: victor-software-house/verctl/.github/workflows/release.yml@45f0b31cf0d1f79a0df78039c4fef284131f2c27 # v0.10.0-rc.13
+    uses: victor-software-house/verctl/.github/workflows/release.yml@a020fbb8fe8391aea3842d0450d01763f81b4a96 # v0.10.0-rc.24
     with:
       mise-version: 2026.12.11
       mise-env: ci,release
