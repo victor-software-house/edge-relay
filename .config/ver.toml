@@ -1,0 +1,34 @@
+# Release config for edge-relay.
+# Builds macOS arm64, Linux musl x64/arm64, and Windows x64 archives, signs
+# packslip.sigstore.json, and ships a GitHub Release with no crates.io upload.
+
+[prepare]
+after = ["cargo", "update", "--workspace"]
+stage = ["Cargo.lock"]
+
+[[packages]]
+name = "edge-relay"
+path = "Cargo.toml"
+publisher = "none"
+
+[packslip]
+manifest = ".config/packslip.toml"
+attest = true
+
+[assets]
+bin = "edge-relay"
+
+[assets.darwin-arm64]
+
+[assets.linux-x64-musl]
+
+[assets.linux-arm64-musl]
+
+[assets.windows-x64]
+
+[changelog]
+internal_authors = [
+  "any-victor",
+  "github-actions[bot]",
+  "vsh-changeset-version[bot]",
+]
