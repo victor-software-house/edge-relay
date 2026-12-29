@@ -6,6 +6,11 @@ import { join } from "node:path";
 
 const REPO = "victor-software-house/edge-relay";
 const PRESERVE_ENV = "ACTIONS_ID_TOKEN_REQUEST_URL,ACTIONS_ID_TOKEN_REQUEST_TOKEN";
+const METADATA_TIMEOUT_MS = 30_000;
+const DOWNLOAD_TIMEOUT_MS = 60_000;
+const EXTRACT_TIMEOUT_MS = 30_000;
+const STARTUP_TIMEOUT_MS = 60_000;
+const STARTUP_TIMEOUT_SECONDS = String(Math.ceil(STARTUP_TIMEOUT_MS / 1000));
 
 function parseHosts(raw) {
   return raw
@@ -42,7 +47,10 @@ async function resolveAsset(version, suffix) {
   }
   const tag = version === "latest" ? "latest" : `tags/${version.startsWith("v") ? version : `v${version}`}`;
   const apiUrl = `https://api.github.com/repos/${REPO}/releases/${tag}`;
-  const resp = await fetch(apiUrl, { headers });
+  const resp = await fetch(apiUrl, {
+    headers,
+    signal: AbortSignal.timeout(METADATA_TIMEOUT_MS),
+  });
   if (!resp.ok) {
     throw new Error(`Failed to fetch release metadata from ${apiUrl}: ${resp.status}`);
   }
@@ -82,7 +90,9 @@ async function ensureBinary(runnerTemp) {
   const binDir = join(runnerTemp, "edge-relay-bin");
   mkdirSync(binDir, { recursive: true });
   const archivePath = join(binDir, `edge-relay.${spec.archiveExt}`);
-  const download = await fetch(asset.url);
+  const download = await fetch(asset.url, {
+    signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS),
+  });
   if (!download.ok) {
     throw new Error(`Failed to download ${asset.url}: ${download.status}`);
   }
@@ -90,9 +100,15 @@ async function ensureBinary(runnerTemp) {
   verifySha256(bytes, asset.digest, asset.name);
   writeFileSync(archivePath, bytes);
   if (spec.archiveExt === "zip") {
-    execFileSync("tar", ["-xf", archivePath, "-C", binDir, spec.binName], { stdio: "inherit" });
+    execFileSync("tar", ["-xf", archivePath, "-C", binDir, spec.binName], {
+      stdio: "inherit",
+      timeout: EXTRACT_TIMEOUT_MS,
+    });
   } else {
-    execFileSync("tar", ["-xzf", archivePath, "-C", binDir, spec.binName], { stdio: "inherit" });
+    execFileSync("tar", ["-xzf", archivePath, "-C", binDir, spec.binName], {
+      stdio: "inherit",
+      timeout: EXTRACT_TIMEOUT_MS,
+    });
   }
   const binPath = join(binDir, spec.binName);
   if (platform() !== "win32") {
@@ -109,13 +125,22 @@ function appendKv(fileEnv, name, value) {
 }
 
 function runWithOptionalSudo(binary, args) {
-  const isWindows = platform() === "win32";
+  const os = platform();
+  const isWindows = os === "win32";
   const isRoot = isWindows || (typeof process.getuid === "function" && process.getuid() === 0);
   if (isRoot) {
-    execFileSync(binary, args, { stdio: "inherit" });
+    execFileSync(binary, args, { stdio: "inherit", timeout: STARTUP_TIMEOUT_MS });
+  } else if (os === "linux") {
+    // Run GNU timeout inside sudo so root can signal the child if startup stalls.
+    execFileSync(
+      "sudo",
+      ["-n", `--preserve-env=${PRESERVE_ENV}`, "timeout", STARTUP_TIMEOUT_SECONDS, binary, ...args],
+      { stdio: "inherit", timeout: STARTUP_TIMEOUT_MS + 5_000 },
+    );
   } else {
-    execFileSync("sudo", [`--preserve-env=${PRESERVE_ENV}`, binary, ...args], {
+    execFileSync("sudo", ["-n", `--preserve-env=${PRESERVE_ENV}`, binary, ...args], {
       stdio: "inherit",
+      timeout: STARTUP_TIMEOUT_MS,
     });
   }
 }
