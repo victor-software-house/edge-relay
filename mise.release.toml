@@ -3,4 +3,4 @@
 "packslip:victor-software-house/verctl" = { version = "0.10.0-rc.24", lazy = true, lazy_bins = [
   "ver",
 ] }
-packslip = { version = "1.11.6", lazy = true, lazy_bins = ["packslip"] }
+packslip = { version = "v1.12.2", lazy = true, lazy_bins = ["packslip"] }
