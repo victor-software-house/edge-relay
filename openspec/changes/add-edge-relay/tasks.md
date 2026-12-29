@@ -25,11 +25,10 @@
   Verify: `lint:workflows`, `lint:workflow-policy`, `deny`, `openspec validate --all --strict`, Windows CI, and `verify / Verify` pass.
   - 2026-12-18 (UTC): Added [action.yml], [main.mjs], [post.mjs], [packslip.toml], [mise.release.toml], [release.yml], and [windows.yml] in [PR 1][pr-1] ([`43afe42`][merge-pr-1]).
     [CI run 50372168003][ci-50372168003] and [Windows run 50372167252][win-50372167252] passed.
-- [ ] 2.3 Add `.config/ver.toml` in a follow-up PR once `.github/workflows/release.yml` lands on `main` (so `ver check registry` finds `release.yml`).
+- [x] 2.3 Add `.config/ver.toml` in a follow-up PR once `.github/workflows/release.yml` lands on `main` (so `ver check registry` finds `release.yml`).
   Verify: `verify / Release freeze` passes on the follow-up PR.
-  - 2026-12-29 (UTC): Added [ver.toml] and [initial-release.md] and pinned [release.yml] and [mise.release.toml] to `verctl` `v0.10.0-rc.24`.
-    Verified `mise run verify` and `ver bump --dry-run` on Linux, plus `ver status` and `ver check registry`.
-    Not yet verified: `verify / Release freeze` in GitHub Actions PR CI.
+  - 2026-12-29 (UTC): Added [ver.toml] and [initial-release.md] in [PR 5][pr-5] (`356fcb8`), pinned `verctl` `v0.10.0-rc.24`.
+    `verify / Release freeze` and `verify / Verify` passed; merged into `main` as `62a0046`.
 
 [action.yml]: ../../../action.yml
 [ci-50372168003]: https://github.com/victor-software-house/edge-relay/actions/runs/50372168003
@@ -45,7 +44,7 @@
 [hosts_and_x509.rs]: ../../../tests/it/hosts_and_x509.rs
 [http_and_x509_edges.rs]: ../../../tests/it/http_and_x509_edges.rs
 [http_client.rs]: ../../../src/net/http_client.rs
-[initial-release.md]: ../../../.changeset/initial-release.md
+[initial-release.md]: https://github.com/victor-software-house/edge-relay/blob/356fcb890938e94551aa735f16bf40b0346fd1c9/.changeset/initial-release.md
 [main.mjs]: ../../../action/main.mjs
 [merge-pr-1]: https://github.com/victor-software-house/edge-relay/commit/43afe4293998f391808cf87a9280b21374e2f312
 [mise.release.toml]: ../../../mise.release.toml
@@ -53,6 +52,7 @@
 [packslip.toml]: ../../../.config/packslip.toml
 [post.mjs]: ../../../action/post.mjs
 [pr-1]: https://github.com/victor-software-house/edge-relay/pull/1
+[pr-5]: https://github.com/victor-software-house/edge-relay/pull/5
 [proxy.rs]: ../../../src/net/proxy.rs
 [relay_e2e.rs]: ../../../tests/it/relay_e2e.rs
 [release.yml]: ../../../.github/workflows/release.yml
